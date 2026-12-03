@@ -641,7 +641,8 @@ p { margin: 0; text-wrap: pretty; }
 .share-dialog { margin: 0; justify-self: end; width: min(400px, 100%); }
 .share-dialog img { width: 100%; height: auto; border-radius: 26px; box-shadow: var(--shadow), 0 0 0 1px var(--hairline); }
 .share-shots .shots-one { justify-self: start; }
-.shots-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; justify-items: center; }
+.shots-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.shots-row > div { display: flex; justify-content: center; }
 .shots-row .device { width: min(290px, 100%); }
 #everywhere .split-copy { text-align: center; }
 #everywhere .ticks { justify-content: center; width: fit-content; margin-inline: auto; text-align: left; }
