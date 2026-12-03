@@ -18,18 +18,6 @@
     return null;
   }
 
-  // A small seeded random, so the drawings look the same on every visit.
-  function seeded(seed) {
-    var a = seed >>> 0;
-    return function () {
-      a = (a + 0x6D2B79F5) >>> 0;
-      var t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
   // ── Theme ──────────────────────────────────────────────────────────────
 
   var THEME_BG = { light: '#F5F5F2', dark: '#0A0B0E' };
@@ -96,93 +84,6 @@
   } else {
     reveals.forEach(function (el) { el.classList.add('in'); });
   }
-
-  // ── Drawings: waveforms and activity graphs ────────────────────────────
-
-  $$('[data-wave]').forEach(function (el) {
-    var n = parseInt(el.getAttribute('data-wave'), 10) || 30;
-    var rnd = seeded(parseInt(el.getAttribute('data-seed'), 10) || 11);
-    var html = '';
-    for (var i = 0; i < n; i++) {
-      var shape = 0.45 + 0.35 * Math.sin(i / n * Math.PI) + 0.2 * Math.sin(i * 0.9);
-      var h = Math.max(0.18, Math.min(1, shape * (0.55 + rnd() * 0.6)));
-      html += '<i style="height:' + Math.round(h * 100) + '%"></i>';
-    }
-    el.innerHTML = html;
-  });
-
-  $$('[data-graph]').forEach(function (el) {
-    var weeks = parseInt(el.getAttribute('data-graph'), 10) || 20;
-    var rnd = seeded(parseInt(el.getAttribute('data-seed'), 10) || 5);
-    var days = weeks * 7, html = '';
-    for (var d = 0; d < days; d++) {
-      var recent = d / days;                 // reading picks up over time
-      var streak = d >= days - 12;           // the last twelve days, every day
-      var r = rnd();
-      var level = 0;
-      if (streak || r < 0.25 + recent * 0.5) {
-        var v = rnd() * (0.6 + recent);
-        level = v > 1.05 ? 4 : v > 0.75 ? 3 : v > 0.4 ? 2 : 1;
-      }
-      html += '<i' + (level ? ' class="g' + level + '"' : '') + '></i>';
-    }
-    el.innerHTML = html;
-  });
-
-  // ── The voice notes play (a drawing of playing: there's no sound) ──────
-
-  function playIcon(btn, playing) {
-    var use = $('use', btn);
-    if (use) use.setAttribute('href', ICONS + '#i-' + (playing ? 'pause' : 'play'));
-  }
-
-  $$('.voice-chip').forEach(function (chip) {
-    var bars = $$('.wave i', chip);
-    var time = $('.vc-time', chip);
-    var btn = $('.vc-play', chip);
-    var total = 14, timer = null, start = 0, done = 0;
-    var label = time ? time.textContent : '';
-
-    function frame() {
-      var t = Math.min(total, done + (Date.now() - start) / 1000);
-      var lit = Math.round(t / total * bars.length);
-      bars.forEach(function (b, i) { b.classList.toggle('on', i < lit); });
-      if (time) time.textContent = '0:' + String(Math.floor(t)).padStart(2, '0');
-      if (t >= total) { stop(true); return; }
-      timer = requestAnimationFrame(frame);
-    }
-    function stop(ended) {
-      cancelAnimationFrame(timer); timer = null;
-      chip.classList.remove('playing'); playIcon(btn, false);
-      if (ended) {
-        done = 0;
-        setTimeout(function () {
-          if (timer) return;
-          bars.forEach(function (b) { b.classList.remove('on'); });
-          if (time) time.textContent = label;
-        }, 900);
-      }
-    }
-    chip.addEventListener('click', function () {
-      if (timer) {
-        done += (Date.now() - start) / 1000;
-        stop(false);
-      } else {
-        start = Date.now(); chip.classList.add('playing'); playIcon(btn, true);
-        timer = requestAnimationFrame(frame);
-      }
-    });
-  });
-
-  // ── Reading: try the page colours ──────────────────────────────────────
-
-  var sample = $('[data-paper-sample]');
-  $$('[data-paper]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      $$('[data-paper]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
-      if (sample) sample.className = sample.className.replace(/\bp-\w+/, 'p-' + b.getAttribute('data-paper'));
-    });
-  });
 
   // ── Changelog: earlier versions ────────────────────────────────────────
 

@@ -623,3 +623,44 @@ p { margin: 0; text-wrap: pretty; }
   .section { padding: 72px 0; }
   .section-head { margin-bottom: 40px; }
 }
+
+/* ── Real screenshots in a phone frame ──────────────────────────────── */
+
+.device {
+  width: 290px; padding: 9px; border-radius: 46px;
+  background: #1C1D22; box-shadow: var(--shadow), 0 0 0 1px var(--hairline), inset 0 0 0 1.5px rgba(255,255,255,.08);
+}
+.device img { width: 100%; height: auto; border-radius: 37px; display: block; }
+.shots-pair { position: relative; display: grid; place-items: center; min-height: 640px; }
+.section, .hero { overflow-x: clip; }
+.shots-pair .device.front { position: relative; z-index: 2; transform: translateX(14%); }
+.shots-pair .device.back { position: absolute; z-index: 1; transform: translate(-30%, 5%) scale(.9); opacity: .9; }
+.hero-visual.shots-pair { min-height: 660px; }
+.shots-one { display: grid; place-items: center; }
+.share-shots { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 28px; align-items: center; }
+.share-dialog { margin: 0; justify-self: end; width: min(400px, 100%); }
+.share-dialog img { width: 100%; height: auto; border-radius: 26px; box-shadow: var(--shadow), 0 0 0 1px var(--hairline); }
+.share-shots .shots-one { justify-self: start; }
+.shots-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; justify-items: center; }
+.shots-row .device { width: min(290px, 100%); }
+#everywhere .split-copy { text-align: center; }
+#everywhere .ticks { justify-content: center; width: fit-content; margin-inline: auto; text-align: left; }
+
+@media (max-width: 1080px) {
+  .share-shots { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .share-dialog, .share-shots .shots-one { justify-self: center; }
+  .share-shots .flow-arrow .i { transform: rotate(90deg); }
+}
+@media (max-width: 900px) {
+  .shots-row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 16px; padding: 8px 24px 24px; margin-inline: -24px; justify-items: initial; scrollbar-width: none; }
+  .shots-row::-webkit-scrollbar { display: none; }
+  .shots-row > div { flex: 0 0 auto; scroll-snap-align: center; }
+  .shots-row .device { width: 240px; }
+}
+@media (max-width: 600px) {
+  .device { width: 250px; border-radius: 40px; padding: 8px; }
+  .device img { border-radius: 32px; }
+  .shots-pair, .hero-visual.shots-pair { min-height: 0; }
+  .shots-pair .device.front { transform: translateX(16%); }
+  .shots-pair .device.back { transform: translate(-28%, 4%) scale(.88); }
+}
