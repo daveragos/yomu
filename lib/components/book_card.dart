@@ -33,6 +33,58 @@ class BookCard extends StatefulWidget {
     this.selectionMode = false,
   });
 
+  /// Padding inside the card, around the cover and the text.
+  static const double padding = 8;
+
+  static TextStyle? titleStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.2,
+            height: 1.1,
+          );
+
+  static TextStyle? authorStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: context.yomu.textSecondary,
+            fontSize: 12,
+          );
+
+  /// The height a card needs at [width]: the 2:3 cover, room for a
+  /// two-line title and the author, measured at the reader's text size.
+  /// A grid sized from this never cuts the text off, whatever the title.
+  static double heightFor(BuildContext context, double width) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double linesHeight(TextStyle? style, int lines) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: List.filled(lines, 'Hg').join('\n'),
+          style: style,
+        ),
+        maxLines: lines,
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final cover = (width - padding * 2) * 3 / 2;
+    final text = linesHeight(titleStyle(context), 2) +
+        2 +
+        linesHeight(authorStyle(context), 1);
+    // The menu button sits beside the text and can be the taller of the two.
+    const menuButton = 18 + 4 * 2;
+    // Two pixels for the card's hairline border, and four to spare for
+    // names drawn in a taller fallback font (Ethiopic, CJK, emoji).
+    return padding * 2 +
+        cover +
+        4 +
+        (text > menuButton ? text : menuButton) +
+        2 +
+        4;
+  }
+
   @override
   State<BookCard> createState() => _BookCardState();
 }
@@ -61,7 +113,7 @@ class _BookCardState extends State<BookCard> {
           ? null
           : (details) => widget.onSecondaryTap!(details.globalPosition),
       child: GlassContainer(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(BookCard.padding),
         borderRadius: YomuConstants.borderRadius,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,21 +342,14 @@ class _BookCardState extends State<BookCard> {
                         widget.book.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.2,
-                          height: 1.1,
-                        ),
+                        style: BookCard.titleStyle(context),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         widget.book.author,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.textSecondary,
-                          fontSize: 12,
-                        ),
+                        style: BookCard.authorStyle(context),
                       ),
                     ],
                   ),
