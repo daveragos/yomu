@@ -12,8 +12,9 @@ Uint8List buildEpub({
   required String coverMeta,
   required String coverItemProperties,
   bool includeCoverFile = true,
+  List<int>? coverBytes,
 }) {
-  final cover = img.encodePng(img.Image(width: 4, height: 6));
+  final cover = coverBytes ?? img.encodePng(img.Image(width: 4, height: 6));
   final archive = Archive()
     ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
     ..addFile(
@@ -79,7 +80,7 @@ Uint8List buildEpub({
 
 void main() {
   test('an EPUB 3 cover marked cover-image is found', () async {
-    final book = await EpubReader.readBook(buildEpub(
+    final book = await EpubReader.readBook(readCover: true, buildEpub(
       opfVersion: '3.0',
       coverMeta: '',
       coverItemProperties: 'properties="cover-image"',
@@ -91,7 +92,7 @@ void main() {
   test('an EPUB 3 book with only the EPUB 2 cover meta is found', () async {
     // How Standard Ebooks declares it: both, but the meta is parsed by the
     // EPUB 3 metadata reader.
-    final book = await EpubReader.readBook(buildEpub(
+    final book = await EpubReader.readBook(readCover: true, buildEpub(
       opfVersion: '3.0',
       coverMeta: '<meta name="cover" content="cover.png"/>',
       coverItemProperties: '',
@@ -100,7 +101,7 @@ void main() {
   });
 
   test('an EPUB 2 cover meta is still found', () async {
-    final book = await EpubReader.readBook(buildEpub(
+    final book = await EpubReader.readBook(readCover: true, buildEpub(
       opfVersion: '2.0',
       coverMeta: '<meta name="cover" content="cover.png"/>',
       coverItemProperties: '',
@@ -110,12 +111,33 @@ void main() {
 
   test('a cover that is named but missing leaves the book without one',
       () async {
-    final book = await EpubReader.readBook(buildEpub(
+    final book = await EpubReader.readBook(readCover: true, buildEpub(
       opfVersion: '2.0',
       coverMeta: '<meta name="cover" content="no-such-id"/>',
       coverItemProperties: '',
     ));
     expect(book.Title, 'Covers');
+    expect(book.CoverImage, isNull);
+  });
+
+  test('a cover image that cannot be decoded leaves the book readable',
+      () async {
+    final book = await EpubReader.readBook(readCover: true, buildEpub(
+      opfVersion: '3.0',
+      coverMeta: '',
+      coverItemProperties: 'properties="cover-image"',
+      coverBytes: [0x89, 0x50, 0x4E, 0x47, 1, 2, 3],
+    ));
+    expect(book.Title, 'Covers');
+    expect(book.CoverImage, isNull);
+  });
+
+  test('the cover is only decoded when asked for', () async {
+    final book = await EpubReader.readBook(buildEpub(
+      opfVersion: '3.0',
+      coverMeta: '',
+      coverItemProperties: 'properties="cover-image"',
+    ));
     expect(book.CoverImage, isNull);
   });
 }

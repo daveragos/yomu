@@ -14,8 +14,9 @@ class BookCoverReader {
   /// Yomu patch (see YOMU_PATCHES.md): EPUB 3 marks the cover in the
   /// manifest with `properties="cover-image"`, which upstream ignored, and
   /// the EPUB 3 metadata reader keeps a `<meta name="cover">`'s name and
-  /// content only in its attributes. A cover that is named but missing used
-  /// to throw, failing the whole book; it is now just no cover.
+  /// content only in its attributes. A cover that is named but missing, or
+  /// can't be decoded, used to throw, failing the whole book; it is now just
+  /// no cover.
   static Future<images.Image?> readBookCover(EpubBookRef bookRef) async {
     final package = bookRef.Schema?.Package;
     final items = package?.Manifest?.Items ?? const <EpubManifestItem>[];
@@ -33,9 +34,13 @@ class BookCoverReader {
     for (final item in candidates) {
       final file = imagesByHref[item.Href];
       if (file == null) continue;
-      final bytes = await file.readContentAsBytes();
-      final image = images.decodeImage(Uint8List.fromList(bytes));
-      if (image != null) return image;
+      try {
+        final bytes = await file.readContentAsBytes();
+        final image = images.decodeImage(Uint8List.fromList(bytes));
+        if (image != null) return image;
+      } catch (_) {
+        // A damaged image: try the next candidate, or go without a cover.
+      }
     }
     return null;
   }

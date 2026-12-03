@@ -75,8 +75,14 @@ class BookCard extends StatefulWidget {
         linesHeight(authorStyle(context), 1);
     // The menu button sits beside the text and can be the taller of the two.
     const menuButton = 18 + 4 * 2;
-    // Two pixels for the card's hairline border.
-    return padding * 2 + cover + 4 + (text > menuButton ? text : menuButton) + 2;
+    // Two pixels for the card's hairline border, and four to spare for
+    // names drawn in a taller fallback font (Ethiopic, CJK, emoji).
+    return padding * 2 +
+        cover +
+        4 +
+        (text > menuButton ? text : menuButton) +
+        2 +
+        4;
   }
 
   @override

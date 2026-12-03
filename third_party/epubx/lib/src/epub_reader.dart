@@ -73,7 +73,12 @@ class EpubReader {
   }
 
   /// Opens the book asynchronously and reads all of its content into the memory. Does not hold the handle to the EPUB file.
-  static Future<EpubBook> readBook(FutureOr<List<int>> bytes) async {
+  ///
+  /// Yomu patch: the cover is decoded only when [readCover] is true. The
+  /// reader (epub_view) never uses it, and decoding a full-size cover on
+  /// every open cost time and memory.
+  static Future<EpubBook> readBook(FutureOr<List<int>> bytes,
+      {bool readCover = false}) async {
     var result = EpubBook();
     List<int> loadedBytes;
     if (bytes is Future) {
@@ -88,7 +93,7 @@ class EpubReader {
     result.AuthorList = epubBookRef.AuthorList;
     result.Author = epubBookRef.Author;
     result.Content = await readContent(epubBookRef.Content!);
-    result.CoverImage = await epubBookRef.readCover();
+    result.CoverImage = readCover ? await epubBookRef.readCover() : null;
     var chapterRefs = await epubBookRef.getChapters();
     result.Chapters = await readChapters(chapterRefs);
 

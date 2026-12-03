@@ -18,7 +18,10 @@
   Ebooks, most new ones) imported without a cover. The reader now also takes
   the manifest item with `properties="cover-image"`, reads the meta tag from
   either place, and returns null instead of throwing when a named cover is
-  missing, which used to fail the whole book.
+  missing or can't be decoded, which used to fail the whole book.
+- `lib/src/epub_reader.dart`: `readBook` decodes the cover only when called
+  with `readCover: true`. The reader (epub_view) never uses it, and decoding
+  a full-size cover each time a book opened cost time and memory.
 
 When upstream fixes these, point `dependency_overrides` in the app's
 `pubspec.yaml` back at it and delete this folder.

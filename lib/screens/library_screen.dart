@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/breakpoints.dart';
@@ -385,8 +386,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         final usable = constraints.maxWidth - padding.horizontal;
         final columns =
             (usable / (maxCardWidth + crossAxisSpacing)).ceil().clamp(1, 99);
-        final cardWidth =
-            (usable - crossAxisSpacing * (columns - 1)) / columns;
+        final cardWidth = math.max(
+          BookCard.padding * 2 + 1,
+          (usable - crossAxisSpacing * (columns - 1)) / columns,
+        );
         return _bookGridView(
           books,
           padding: padding,

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'file_storage_service.dart';
 import 'package:path/path.dart' as p;
@@ -56,13 +57,15 @@ class BookService {
   Future<Book?> _processEpub(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      final epubBook = await EpubReader.readBook(bytes);
+      final epubBook = await EpubReader.readBook(bytes, readCover: true);
 
       String author = epubBook.Author ?? 'Unknown';
       String title = epubBook.Title ?? p.basenameWithoutExtension(file.path);
 
       final cover = epubBook.CoverImage;
-      final coverPath = cover == null ? '' : await _saveCover(cover);
+      final coverPath = cover == null
+          ? ''
+          : await _writeCover(await Isolate.run(() => _coverJpeg(cover)));
 
       return Book(
         title: title,
@@ -105,9 +108,14 @@ class BookService {
     final extension = p.extension(filePath).toLowerCase();
     try {
       if (extension == '.epub') {
-        final epubBook = await EpubReader.readBook(await file.readAsBytes());
-        final cover = epubBook.CoverImage;
-        return cover == null ? null : await _saveCover(cover);
+        final bytes = await file.readAsBytes();
+        // Parsing a whole book is slow in Dart: keep it off the UI isolate.
+        final jpeg = await Isolate.run(() async {
+          final book = await EpubReader.readBook(bytes, readCover: true);
+          final cover = book.CoverImage;
+          return cover == null ? null : _coverJpeg(cover);
+        });
+        return jpeg == null ? null : await _writeCover(jpeg);
       }
       if (extension == '.pdf') return await _renderPdfCover(filePath);
     } catch (e) {
@@ -120,18 +128,28 @@ class BookService {
   /// [_coverWidth]: a 1400-pixel EPUB cover would only cost memory.
   static const _coverWidth = 900;
 
-  Future<String> _saveCover(img.Image image) async {
+  /// [image] sized for a cover and encoded as JPEG. Pure Dart, so it can
+  /// run in another isolate.
+  static Uint8List _coverJpeg(img.Image image) {
+    final sized = image.width > _coverWidth
+        ? img.copyResize(
+            image,
+            width: _coverWidth,
+            interpolation: img.Interpolation.average,
+          )
+        : image;
+    return img.encodeJpg(sized, quality: 88);
+  }
+
+  Future<String> _writeCover(Uint8List jpeg) async {
     final appDir = await FileStorageService.appDataDir();
     final coversDir = Directory(p.join(appDir.path, 'covers'));
     if (!await coversDir.exists()) await coversDir.create(recursive: true);
-    final sized = image.width > _coverWidth
-        ? img.copyResize(image, width: _coverWidth, interpolation: img.Interpolation.average)
-        : image;
     final coverPath = p.join(
       coversDir.path,
       '${DateTime.now().microsecondsSinceEpoch}.jpg',
     );
-    await File(coverPath).writeAsBytes(img.encodeJpg(sized, quality: 88));
+    await File(coverPath).writeAsBytes(jpeg);
     return coverPath;
   }
 
@@ -144,7 +162,9 @@ class BookService {
       document = await PdfDocument.openFile(path);
       if (document.pages.isEmpty) return null;
       final page = document.pages.first;
-      final scale = 600 / page.width;
+      // 600 pixels wide, or less for a very tall page (a long receipt).
+      final widthScale = 600 / page.width, heightScale = 1200 / page.height;
+      final scale = widthScale < heightScale ? widthScale : heightScale;
       final rendered = await page.render(
         fullWidth: page.width * scale,
         fullHeight: page.height * scale,
@@ -152,14 +172,16 @@ class BookService {
       );
       if (rendered == null) return null;
       try {
-        final image = img.Image.fromBytes(
-          width: rendered.width,
-          height: rendered.height,
-          bytes: rendered.pixels.buffer,
-          numChannels: 4,
-          order: img.ChannelOrder.bgra,
-        );
-        return await _saveCover(image);
+        final width = rendered.width, height = rendered.height;
+        final pixels = Uint8List.fromList(rendered.pixels);
+        final jpeg = await Isolate.run(() => _coverJpeg(img.Image.fromBytes(
+              width: width,
+              height: height,
+              bytes: pixels.buffer,
+              numChannels: 4,
+              order: img.ChannelOrder.bgra,
+            )));
+        return await _writeCover(jpeg);
       } finally {
         rendered.dispose();
       }

@@ -358,26 +358,58 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   }
 
   /// Books added before Yomu read EPUB 3 covers and drew PDF covers came in
-  /// without one. Looks for theirs once, in the background.
+  /// without one. Looks for theirs in the background after startup. Books
+  /// that turn out to have no cover are remembered and not opened again;
+  /// any other coverless book (its file was missing, or its new cover was
+  /// lost to a race) is tried again on the next launch.
   Future<void> _fillMissingCovers() async {
-    const doneKey = 'missingCoversFilled';
+    const noCoverKey = 'booksWithoutCover';
+    // Let startup settle first: a book reopened at launch saves progress.
+    await Future<void>.delayed(const Duration(seconds: 3));
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(doneKey) ?? false) return;
-      final coverless =
-          state.allBooks.where((b) => b.coverPath.isEmpty).toList();
+      final noCover = (prefs.getStringList(noCoverKey) ?? const []).toSet();
+      final coverless = state.allBooks
+          .where((b) =>
+              b.id != null &&
+              b.coverPath.isEmpty &&
+              !noCover.contains('${b.id}'))
+          .toList();
       for (final book in coverless) {
+        if (!await io.File(book.filePath).exists()) continue;
         final coverPath = await _bookService.coverFor(book.filePath);
-        if (coverPath == null) continue;
+        if (coverPath == null) {
+          noCover.add('${book.id}');
+          await prefs.setStringList(noCoverKey, noCover.toList());
+          continue;
+        }
         // The book may have changed while its cover was drawn.
         final current = state.allBooks.firstWhereOrNull((b) => b.id == book.id);
-        if (current == null || current.coverPath.isNotEmpty) continue;
-        await updateBook(current.copyWith(coverPath: coverPath));
+        if (current == null || current.coverPath.isNotEmpty) {
+          await _deleteQuietly(coverPath);
+          continue;
+        }
+        // Only the cover column: writing the whole row from this copy of the
+        // book could undo progress saved meanwhile, and the other way round.
+        final db = await _dbService.database;
+        await db.update(
+          'books',
+          {'coverPath': coverPath},
+          where: 'id = ?',
+          whereArgs: [book.id],
+        );
+        _updateStateAndSync(current.copyWith(coverPath: coverPath));
       }
-      await prefs.setBool(doneKey, true);
     } catch (e) {
       debugPrint('Error filling in missing covers: $e');
     }
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    if (path.isEmpty || path.startsWith('http')) return;
+    try {
+      await io.File(path).delete();
+    } catch (_) {}
   }
 
   Future<void> _loadGoal() async {
@@ -1029,16 +1061,20 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       } else if (duplicate.isDeleted) {
         debugPrint('Restoring soft-deleted book: ${duplicate.title}');
         final stored = await LibraryFiles.keep(path);
+        final takeCover = duplicate.coverPath.isEmpty;
+        if (!takeCover) await _deleteQuietly(book.coverPath);
         final bookToUpdate = duplicate.copyWith(
           isDeleted: false,
           folderPath: p.dirname(stored),
           filePath: stored, // Path might have changed
+          coverPath: takeCover ? book.coverPath : null,
         );
         await _dbService.updateBook(bookToUpdate);
         await _dbService.restoreBook(duplicate.id!);
         await _attachPendingAnnotations(bookToUpdate);
         result.add(bookToUpdate);
       } else if (await LibraryFiles.needsRelink(duplicate.filePath)) {
+        await _deleteQuietly(book.coverPath);
         // The same book again, and the entry's file can't be kept: point
         // the existing entry (progress, highlights, notes) at this copy.
         final stored = await LibraryFiles.keep(path);
@@ -1050,6 +1086,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         result.add(relinked);
       } else {
         debugPrint('Duplicate book found, skipping: ${book.title}');
+        await _deleteQuietly(book.coverPath);
         result.add(duplicate);
       }
     }
