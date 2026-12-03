@@ -22,7 +22,7 @@
   <meta name="twitter:description" content="A free reader for EPUB, PDF and audiobooks. Highlights, notes, voice notes, and books you can share with your notes inside.">
   <meta name="twitter:image" content="https://daveragos.github.io/yomu/assets/og.png">
 
-  <link rel="icon" type="image/svg+xml" href="assets/brand/mark.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/brand/icon-256.png">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" href="assets/fonts/gelasio-regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -71,7 +71,7 @@
   <header class="nav" data-nav>
     <div class="container nav-inner">
       <a class="brand" href="./" aria-label="Yomu home">
-        <img src="assets/brand/mark.svg" alt="" width="28" height="28">
+        <img src="assets/brand/mark-96.png" alt="" width="28" height="28">
         <span>Yomu</span>
       </a>
       <nav class="nav-links" id="nav-links" aria-label="Sections">
@@ -106,13 +106,13 @@
           <p class="lead">Yomu is a free reader for EPUB and PDF books, with the audiobook right beside the page. Highlight a line, look up a word, leave a voice note in the margin, and pass the book to a friend with your notes inside.</p>
 
           <div class="cta-row">
-            <a class="btn btn-store btn-lg" href="https://play.google.com/store/apps/details?id=com.ragoose.yomu" rel="noopener">
-              <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-play-store"/></svg>
-              <span><small>Get it on</small>Google Play</span>
-            </a>
             <a class="btn btn-ghost btn-lg" href="#download" data-hero-download>
               <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-download"/></svg>
               <span data-hero-label>All platforms</span>
+            </a>
+            <a class="btn btn-store btn-lg" href="https://play.google.com/store/apps/details?id=com.ragoose.yomu" rel="noopener">
+              <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-play-store"/></svg>
+              <span><small>Get it on</small>Google Play</span>
             </a>
           </div>
 
@@ -410,7 +410,7 @@
             <div class="desk-bar"><i></i><i></i><i></i><span>Yomu</span></div>
             <div class="desk-body">
               <aside class="desk-side">
-                <span class="ds-brand"><img src="assets/brand/mark.svg" alt="" width="16" height="16">Yomu</span>
+                <span class="ds-brand"><img src="assets/brand/mark-96.png" alt="" width="16" height="16">Yomu</span>
                 <span class="is-on">Home</span><span>Library</span><span>Stats</span><span>Settings</span>
               </aside>
               <div class="desk-main">
@@ -449,12 +449,16 @@
         <div class="dl-grid">
           <article class="card dl-card reveal" id="dl-android" data-os-card="android">
             <div class="dl-head"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-android"/></svg><div><h3>Android</h3><span>Phones and tablets</span></div></div>
+            <a class="btn btn-primary" data-dl="apk" href="https://github.com/daveragos/yomu/releases" hidden>
+              <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-download"/></svg>Download the APK<span data-size="apk"></span>
+            </a>
+            <a class="dl-alt" data-release-link href="https://github.com/daveragos/yomu/releases" hidden>Other APKs, for older phones and emulators</a>
+            <p class="dl-soon" data-soon="apk"><span class="badge">Next release</span>APK downloads from GitHub start with the next release. Until then, get Yomu from Google Play.</p>
             <a class="btn btn-store" href="https://play.google.com/store/apps/details?id=com.ragoose.yomu" rel="noopener">
               <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-play-store"/></svg>
               <span><small>Get it on</small>Google Play</span>
             </a>
-            <a class="dl-alt" data-dl="apk" href="https://github.com/daveragos/yomu/releases" hidden>Or download the APK<span data-size="apk"></span></a>
-            <p class="dl-note">Updates arrive through Google Play.</p>
+            <p class="dl-note">The APK on GitHub is always the newest version. Google Play can take a few days to catch up.</p>
           </article>
 
           <article class="card dl-card reveal" id="dl-ios" data-os-card="ios">
@@ -671,7 +675,7 @@
   <footer class="footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <a class="brand" href="./"><img src="assets/brand/mark.svg" alt="" width="24" height="24"><span>Yomu</span></a>
+        <a class="brand" href="./"><img src="assets/brand/mark-96.png" alt="" width="24" height="24"><span>Yomu</span></a>
         <p>A free reader for books you read and books you hear.</p>
       </div>
       <nav class="footer-links" aria-label="Footer">

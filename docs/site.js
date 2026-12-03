@@ -205,7 +205,7 @@
   }
 
   var HERO = {
-    android: { label: 'Other platforms', href: '#download' },
+    android: { label: 'Other platforms', href: '#download', key: 'apk', ready: 'Download for Android' },
     ios: { label: 'Get it for iPhone', href: '#dl-ios', key: 'ipa' },
     mac: { label: 'Get it for Mac', href: '#dl-mac', key: 'dmg', ready: 'Download for Mac' },
     linux: { label: 'Get it for Linux', href: '#dl-linux', key: 'deb', ready: 'Download for Linux' }
@@ -215,8 +215,11 @@
   function applyHero(files) {
     if (!hero || !heroBtn) return;
     var f = hero.key && files && files[hero.key];
-    heroBtn.href = f && hero.ready ? f.url : hero.href;
-    $('[data-hero-label]', heroBtn).textContent = f && hero.ready ? hero.ready : hero.label;
+    var ready = !!(f && hero.ready);
+    heroBtn.href = ready ? f.url : hero.href;
+    heroBtn.classList.toggle('btn-primary', ready);
+    heroBtn.classList.toggle('btn-ghost', !ready);
+    $('[data-hero-label]', heroBtn).textContent = ready ? hero.ready : hero.label;
   }
   applyHero(null);
 
@@ -286,6 +289,7 @@
     $$('[data-soon]').forEach(function (el) {
       if (files[el.getAttribute('data-soon')]) el.hidden = true;
     });
+    $$('[data-release-link]').forEach(function (a) { a.href = release.html_url; a.hidden = false; });
     $$('[data-latest-version]').forEach(function (el) { el.textContent = versionOf(release.tag_name); });
     applyHero(files);
   }
