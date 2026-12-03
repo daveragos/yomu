@@ -10,6 +10,7 @@ import '../providers/library_provider.dart';
 import '../providers/appearance_provider.dart';
 import '../components/glass_container.dart';
 import '../components/segmented_choice.dart';
+import '../components/dictionary_settings_card.dart';
 import '../services/notification_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -59,6 +60,9 @@ class SettingsScreen extends ConsumerWidget {
               const SizedBox(height: 20),
               _buildSectionHeader(colors, 'Appearance'),
               _buildAppearanceCard(colors, appearance, ref),
+              const SizedBox(height: 24),
+              _buildSectionHeader(colors, 'Dictionary'),
+              const DictionarySettingsCard(),
               const SizedBox(height: 24),
               _buildSectionHeader(colors, 'Engagement'),
               _buildEngagementCard(colors, state),
