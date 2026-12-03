@@ -105,24 +105,51 @@
     $('.dl-head', card).appendChild(tag);
   }
 
+  // The main download button: the file for this device when the latest
+  // release has one, otherwise the platform's card in the download section.
   var HERO = {
-    android: { label: 'Other platforms', href: '#download', key: 'apk', ready: 'Download for Android' },
-    ios: { label: 'Get it for iPhone', href: '#dl-ios', key: 'ipa' },
-    mac: { label: 'Get it for Mac', href: '#dl-mac', key: 'dmg', ready: 'Download for Mac' },
-    linux: { label: 'Get it for Linux', href: '#dl-linux', key: 'deb', ready: 'Download for Linux' }
+    android: { name: 'Android', key: 'apk', card: '#dl-android' },
+    ios: { name: 'iPhone', key: 'ipa', card: '#dl-ios', guide: true },
+    mac: { name: 'Mac', key: 'dmg', card: '#dl-mac' },
+    linux: { name: 'Linux', key: 'deb', card: '#dl-linux' }
   };
   var hero = HERO[os];
   var heroBtn = $('[data-hero-download]');
   function applyHero(files) {
-    if (!hero || !heroBtn) return;
-    var f = hero.key && files && files[hero.key];
-    var ready = !!(f && hero.ready);
-    heroBtn.href = ready ? f.url : hero.href;
-    heroBtn.classList.toggle('btn-primary', ready);
-    heroBtn.classList.toggle('btn-ghost', !ready);
-    $('[data-hero-label]', heroBtn).textContent = ready ? hero.ready : hero.label;
+    if (!heroBtn) return;
+    var label = $('[data-hero-label]', heroBtn), size = $('[data-hero-size]', heroBtn);
+    if (!hero) { label.textContent = 'Download Yomu'; heroBtn.href = '#download'; return; }
+    var f = files && files[hero.key];
+    label.textContent = 'Download for ' + hero.name;
+    // An IPA needs a sideloading tool, so iPhones get the card that explains it.
+    heroBtn.href = f && !hero.guide ? f.url : hero.card;
+    size.textContent = f && f.size && !hero.guide ? megabytes(f.size) : '';
   }
   applyHero(null);
+
+  // ── Other platforms ────────────────────────────────────────────────────
+
+  var more = $('[data-dl-more]'), menuEl = $('#dl-menu');
+  function setDlMenu(open) {
+    if (!more || !menuEl) return;
+    menuEl.hidden = !open;
+    more.setAttribute('aria-expanded', String(open));
+    if (open) { var first = $('.dl-item', menuEl); if (first) first.focus(); }
+  }
+  if (more && menuEl) {
+    more.addEventListener('click', function (e) { e.stopPropagation(); setDlMenu(menuEl.hidden); });
+    document.addEventListener('click', function (e) { if (!menuEl.hidden && !menuEl.contains(e.target)) setDlMenu(false); });
+    document.addEventListener('keydown', function (e) {
+      if (menuEl.hidden) return;
+      if (e.key === 'Escape') { setDlMenu(false); more.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        var items = $$('[role="menuitem"]', menuEl), i = items.indexOf(document.activeElement);
+        items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+        e.preventDefault();
+      }
+    });
+    $$('a', menuEl).forEach(function (a) { a.addEventListener('click', function () { setDlMenu(false); }); });
+  }
 
   // ── Releases ───────────────────────────────────────────────────────────
   // Downloads and the changelog fill in from GitHub Releases, so publishing a

@@ -106,22 +106,52 @@
           <p class="lead">Yomu is a free reader for EPUB and PDF books, with the audiobook right beside the page. Highlight a line, look up a word, leave a voice note in the margin, and pass the book to a friend with your notes inside.</p>
 
           <div class="cta-row">
-            <a class="btn btn-ghost btn-lg" href="#download" data-hero-download>
-              <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-download"/></svg>
-              <span data-hero-label>All platforms</span>
-            </a>
+            <div class="dl-split" data-dl-split>
+              <a class="btn btn-primary btn-lg dl-main" href="#download" data-hero-download>
+                <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-download"/></svg>
+                <span data-hero-label>Download Yomu</span><span class="dl-main-size" data-hero-size></span>
+              </a>
+              <button class="btn btn-primary btn-lg dl-more" type="button" data-dl-more aria-haspopup="menu" aria-expanded="false" aria-controls="dl-menu" aria-label="Other platforms">
+                <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-chevron"/></svg>
+              </button>
+              <div class="dl-menu" id="dl-menu" role="menu" hidden>
+                <p class="dl-menu-head">Download for</p>
+                <a class="dl-item" role="menuitem" data-dl="apk" data-fallback="#dl-android" href="#dl-android">
+                  <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-android"/></svg>
+                  <span><b>Android</b><small>APK<span data-size="apk"></span></small></span>
+                  <em data-soon="apk">Next release</em>
+                </a>
+                <a class="dl-item" role="menuitem" data-dl="ipa" data-fallback="#dl-ios" href="#dl-ios">
+                  <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-apple"/></svg>
+                  <span><b>iPhone and iPad</b><small>IPA, installed with AltStore or Sideloadly<span data-size="ipa"></span></small></span>
+                  <em data-soon="ipa">Next release</em>
+                </a>
+                <a class="dl-item" role="menuitem" data-dl="dmg" data-fallback="#dl-mac" href="#dl-mac">
+                  <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-laptop"/></svg>
+                  <span><b>Mac</b><small>Disk image, macOS 12 or newer<span data-size="dmg"></span></small></span>
+                  <em data-soon="dmg">Next release</em>
+                </a>
+                <a class="dl-item" role="menuitem" data-dl="deb" data-fallback="#dl-linux" href="#dl-linux">
+                  <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-linux"/></svg>
+                  <span><b>Linux</b><small>.deb for Ubuntu, Debian, Mint, Pop!_OS<span data-size="deb"></span></small></span>
+                  <em data-soon="deb">Next release</em>
+                </a>
+                <a class="dl-item" role="menuitem" data-dl="tar" data-fallback="#dl-linux" href="#dl-linux">
+                  <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-linux"/></svg>
+                  <span><b>Linux</b><small>.tar.gz for other distributions<span data-size="tar"></span></small></span>
+                  <em data-soon="tar">Next release</em>
+                </a>
+                <div class="dl-menu-foot">
+                  <a role="menuitem" href="https://play.google.com/store/apps/details?id=com.ragoose.yomu" rel="noopener">Google Play</a>
+                  <a role="menuitem" data-release-link href="https://github.com/daveragos/yomu/releases" rel="noopener">All releases on GitHub</a>
+                </div>
+              </div>
+            </div>
             <a class="btn btn-store btn-lg" href="https://play.google.com/store/apps/details?id=com.ragoose.yomu" rel="noopener">
               <svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-play-store"/></svg>
               <span><small>Get it on</small>Google Play</span>
             </a>
           </div>
-
-          <ul class="platform-row" aria-label="Platforms">
-            <li><a href="#dl-android"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-android"/></svg>Android</a></li>
-            <li><a href="#dl-ios"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-apple"/></svg>iPhone</a></li>
-            <li><a href="#dl-mac"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-laptop"/></svg>Mac</a></li>
-            <li><a href="#dl-linux"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#i-linux"/></svg>Linux</a></li>
-          </ul>
           <p class="cta-meta">Free and open source · No account · No ads · <a href="#changelog">Version <span data-latest-version>1.1.2</span></a></p>
         </div>
 
