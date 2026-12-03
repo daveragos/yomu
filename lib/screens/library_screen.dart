@@ -368,25 +368,49 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _buildBookGrid(List<Book> books) {
     final isWide = Breakpoints.isWide(context);
+    final padding = isWide
+        ? const EdgeInsets.fromLTRB(
+            Breakpoints.desktopGutter,
+            20,
+            Breakpoints.desktopGutter,
+            48,
+          )
+        : const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 120);
+    final crossAxisSpacing = isWide ? 24.0 : 16.0;
+    // Two columns on phones; wider windows add columns so covers stay
+    // book-sized instead of growing with the window.
+    final maxCardWidth = isWide ? 205.0 : 220.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final usable = constraints.maxWidth - padding.horizontal;
+        final columns =
+            (usable / (maxCardWidth + crossAxisSpacing)).ceil().clamp(1, 99);
+        final cardWidth =
+            (usable - crossAxisSpacing * (columns - 1)) / columns;
+        return _bookGridView(
+          books,
+          padding: padding,
+          // Rows are as tall as a card needs, measured, so a two-line title
+          // or a larger text size never runs off the bottom of the card.
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisExtent: BookCard.heightFor(context, cardWidth),
+            crossAxisSpacing: crossAxisSpacing,
+            mainAxisSpacing: isWide ? 28 : 16,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _bookGridView(
+    List<Book> books, {
+    required EdgeInsets padding,
+    required SliverGridDelegate gridDelegate,
+  }) {
     return GridView.builder(
-      padding: isWide
-          ? const EdgeInsets.fromLTRB(
-              Breakpoints.desktopGutter,
-              20,
-              Breakpoints.desktopGutter,
-              48,
-            )
-          : const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 120),
-      // Two columns on phones; wider windows add columns so covers stay
-      // book-sized instead of growing with the window.
-      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: isWide ? 205 : 220,
-        // A touch taller on desktop: the narrower cell leaves the title and
-        // progress rows a fraction of a pixel short at 0.57.
-        childAspectRatio: isWide ? 0.55 : 0.57,
-        crossAxisSpacing: isWide ? 24 : 16,
-        mainAxisSpacing: isWide ? 28 : 16,
-      ),
+      padding: padding,
+      gridDelegate: gridDelegate,
       itemCount: books.length,
       itemBuilder: (context, index) {
         final book = books[index];

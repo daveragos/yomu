@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import '../models/book_model.dart';
 import 'package:http/http.dart' as http;
 import 'package:crypto/crypto.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 class BookService {
   Future<Book?> processFile(File file) async {
@@ -60,22 +61,8 @@ class BookService {
       String author = epubBook.Author ?? 'Unknown';
       String title = epubBook.Title ?? p.basenameWithoutExtension(file.path);
 
-      // Save cover
-      String coverPath = '';
-      if (epubBook.CoverImage != null) {
-        final appDir = await FileStorageService.appDataDir();
-        final coversDir = Directory(p.join(appDir.path, 'covers'));
-        if (!await coversDir.exists()) await coversDir.create();
-
-        coverPath = p.join(
-          coversDir.path,
-          '${DateTime.now().millisecondsSinceEpoch}.jpg',
-        );
-        final image = epubBook.CoverImage;
-        if (image != null) {
-          await File(coverPath).writeAsBytes(img.encodeJpg(image));
-        }
-      }
+      final cover = epubBook.CoverImage;
+      final coverPath = cover == null ? '' : await _saveCover(cover);
 
       return Book(
         title: title,
@@ -98,7 +85,7 @@ class BookService {
       return Book(
         title: p.basenameWithoutExtension(file.path),
         author: 'Unknown',
-        coverPath: '', // PDF covers are harder, would need a dedicated package
+        coverPath: await _renderPdfCover(file.path) ?? '',
         filePath: file.path,
         addedAt: DateTime.now(),
         folderPath: p.dirname(file.path),
@@ -107,6 +94,80 @@ class BookService {
     } catch (e) {
       debugPrint('Error processing pdf: $e');
       return null;
+    }
+  }
+
+  /// A cover for a book already in the library, made the way an import
+  /// would make it, or null when the book has none to give.
+  Future<String?> coverFor(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) return null;
+    final extension = p.extension(filePath).toLowerCase();
+    try {
+      if (extension == '.epub') {
+        final epubBook = await EpubReader.readBook(await file.readAsBytes());
+        final cover = epubBook.CoverImage;
+        return cover == null ? null : await _saveCover(cover);
+      }
+      if (extension == '.pdf') return await _renderPdfCover(filePath);
+    } catch (e) {
+      debugPrint('Error making a cover for $filePath: $e');
+    }
+    return null;
+  }
+
+  /// Covers are shown at most a few hundred pixels wide, so they're kept at
+  /// [_coverWidth]: a 1400-pixel EPUB cover would only cost memory.
+  static const _coverWidth = 900;
+
+  Future<String> _saveCover(img.Image image) async {
+    final appDir = await FileStorageService.appDataDir();
+    final coversDir = Directory(p.join(appDir.path, 'covers'));
+    if (!await coversDir.exists()) await coversDir.create(recursive: true);
+    final sized = image.width > _coverWidth
+        ? img.copyResize(image, width: _coverWidth, interpolation: img.Interpolation.average)
+        : image;
+    final coverPath = p.join(
+      coversDir.path,
+      '${DateTime.now().microsecondsSinceEpoch}.jpg',
+    );
+    await File(coverPath).writeAsBytes(img.encodeJpg(sized, quality: 88));
+    return coverPath;
+  }
+
+  /// The PDF's first page as its cover, or null when the PDF can't be
+  /// opened (a password, a damaged file).
+  Future<String?> _renderPdfCover(String path) async {
+    PdfDocument? document;
+    try {
+      await pdfrxFlutterInitialize();
+      document = await PdfDocument.openFile(path);
+      if (document.pages.isEmpty) return null;
+      final page = document.pages.first;
+      final scale = 600 / page.width;
+      final rendered = await page.render(
+        fullWidth: page.width * scale,
+        fullHeight: page.height * scale,
+        backgroundColor: 0xFFFFFFFF,
+      );
+      if (rendered == null) return null;
+      try {
+        final image = img.Image.fromBytes(
+          width: rendered.width,
+          height: rendered.height,
+          bytes: rendered.pixels.buffer,
+          numChannels: 4,
+          order: img.ChannelOrder.bgra,
+        );
+        return await _saveCover(image);
+      } finally {
+        rendered.dispose();
+      }
+    } catch (e) {
+      debugPrint('Error drawing a cover for $path: $e');
+      return null;
+    } finally {
+      await document?.dispose();
     }
   }
 

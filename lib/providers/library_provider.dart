@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -344,6 +345,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       }
       await loadBooks();
       await _loadQuests();
+      unawaited(_fillMissingCovers());
 
       if (state.notificationsEnabled) {
         await _syncReminders();
@@ -352,6 +354,29 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       debugPrint('Error during LibraryNotifier init: $e');
       // Ensure loading is stopped even on init error
       state = state.copyWith(isLoading: false);
+    }
+  }
+
+  /// Books added before Yomu read EPUB 3 covers and drew PDF covers came in
+  /// without one. Looks for theirs once, in the background.
+  Future<void> _fillMissingCovers() async {
+    const doneKey = 'missingCoversFilled';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(doneKey) ?? false) return;
+      final coverless =
+          state.allBooks.where((b) => b.coverPath.isEmpty).toList();
+      for (final book in coverless) {
+        final coverPath = await _bookService.coverFor(book.filePath);
+        if (coverPath == null) continue;
+        // The book may have changed while its cover was drawn.
+        final current = state.allBooks.firstWhereOrNull((b) => b.id == book.id);
+        if (current == null || current.coverPath.isNotEmpty) continue;
+        await updateBook(current.copyWith(coverPath: coverPath));
+      }
+      await prefs.setBool(doneKey, true);
+    } catch (e) {
+      debugPrint('Error filling in missing covers: $e');
     }
   }
 
