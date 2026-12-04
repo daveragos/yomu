@@ -31,7 +31,8 @@ class DictionaryEntry {
 
   final String lemma;
 
-  /// `n`, `v`, `a` or `r`.
+  /// `n`, `v`, `a` or `r` in WordNet; written out ("preposition") in
+  /// Wiktionary.
   final String partOfSpeech;
   final List<DictionarySense> senses;
   final String? ipaUs;
@@ -48,10 +49,18 @@ class DictionaryEntry {
 
 /// A headword and its entries, most used part of speech first.
 class DictionaryHeadword {
-  const DictionaryHeadword(this.word, this.entries);
+  const DictionaryHeadword(this.word, this.entries, {this.etymologies = const []});
 
   final String word;
   final List<DictionaryEntry> entries;
+
+  /// The word's origins, each once. They come from all its entries, also
+  /// those a word form leaves out: "ran" shows run the verb, whose origin
+  /// the pack may keep on run the noun.
+  final List<String> etymologies;
+
+  /// How many meanings the entries have between them.
+  int get senseCount => entries.fold(0, (n, e) => n + e.senses.length);
 
   /// The first pronunciation among the entries, US first.
   String? get ipa {
@@ -127,10 +136,14 @@ class DictionaryDatabase {
     if (query.isEmpty) return const [];
 
     // Irregular forms point at specific entries ("better" → good, well).
+    // The base word with the most meanings first: "ran" is run before
+    // the rare rin.
     final formRows = await _db.rawQuery(
       'SELECT e.word_id AS word_id, e.id AS entry_id, w.key AS key '
       'FROM forms f JOIN entries e ON e.id = f.entry_id '
-      'JOIN words w ON w.id = e.word_id WHERE f.form = ? ORDER BY e.id',
+      'JOIN words w ON w.id = e.word_id WHERE f.form = ? '
+      'ORDER BY (SELECT count(*) FROM senses s WHERE s.entry_id = e.id) '
+      'DESC, e.id',
       [query],
     );
 
@@ -176,16 +189,41 @@ class DictionaryDatabase {
       final headword = await _headword(wordId, wanted[wordId]);
       if (headword != null) result.add(headword);
     }
+    // A form with only a rare meaning of its own ("were": a shapeshifter,
+    // "went": an obsolete word for a path) comes after the word it is a
+    // form of, which is what a reader almost always means.
+    if (exact != null &&
+        result.length > 1 &&
+        result.first.senseCount <= rareSenses &&
+        result[1].senseCount > result.first.senseCount) {
+      result.insert(1, result.removeAt(0));
+    }
     return result;
   }
+
+  /// At most this many meanings make a word's own entry "rare" next to the
+  /// word it is a form of.
+  static const rareSenses = 2;
 
   /// How many headwords one lookup shows at most.
   static const maxHeadwords = 3;
 
+  /// Whether this pack has Wiktionary's extra columns: each meaning's own
+  /// synonyms, and word origins. WordNet's synonyms come from meanings
+  /// shared between words instead.
+  late final Future<bool> _hasOwnSynonyms = () async {
+    final columns = await _db.rawQuery('PRAGMA table_info(synsets)');
+    return columns.any((c) => c['name'] == 'synonyms');
+  }();
+
   Future<DictionaryHeadword?> _headword(int wordId, Set<int>? only) async {
+    final ownSynonyms = await _hasOwnSynonyms;
+    final extras = ownSynonyms
+        ? 'e.etymology AS etymology, y.synonyms AS own_synonyms, '
+        : '';
     final rows = await _db.rawQuery(
       'SELECT e.id AS entry_id, e.lemma AS lemma, e.pos AS pos, '
-      'e.ipa_us AS ipa_us, e.ipa_gb AS ipa_gb, '
+      'e.ipa_us AS ipa_us, e.ipa_gb AS ipa_gb, $extras'
       'y.id AS synset_id, y.definition AS definition, y.examples AS examples '
       'FROM entries e JOIN senses s ON s.entry_id = e.id '
       'JOIN synsets y ON y.id = s.synset_id '
@@ -194,11 +232,15 @@ class DictionaryDatabase {
     );
     if (rows.isEmpty) return null;
 
-    final synsetIds = {for (final r in rows) r['synset_id'] as int};
-    final synonyms = await _synonyms(synsetIds, wordId);
+    final synonyms = ownSynonyms
+        ? const <int, List<String>>{}
+        : await _synonyms({for (final r in rows) r['synset_id'] as int}, wordId);
 
     final entries = <int, _EntryBuilder>{};
+    final origins = <String>{};
     for (final r in rows) {
+      final origin = r['etymology'] as String?;
+      if (origin != null && origin.isNotEmpty) origins.add(origin);
       final entryId = r['entry_id'] as int;
       if (only != null && !only.contains(entryId)) continue;
       final b = entries.putIfAbsent(
@@ -211,11 +253,14 @@ class DictionaryDatabase {
         ),
       );
       final examples = r['examples'] as String?;
+      final own = r['own_synonyms'] as String?;
       b.senses.add(
         DictionarySense(
           definition: r['definition'] as String,
           examples: examples == null ? const [] : examples.split('\n'),
-          synonyms: synonyms[r['synset_id'] as int] ?? const [],
+          synonyms: own != null
+              ? own.split('\n')
+              : synonyms[r['synset_id'] as int] ?? const [],
         ),
       );
     }
@@ -224,7 +269,11 @@ class DictionaryDatabase {
     // The part of speech with the most meanings is usually the one meant.
     final built = entries.values.map((b) => b.build()).toList()
       ..sort((a, b) => b.senses.length.compareTo(a.senses.length));
-    return DictionaryHeadword(_displayWord(built), built);
+    return DictionaryHeadword(
+      _displayWord(built),
+      built,
+      etymologies: origins.toList(),
+    );
   }
 
   /// "Paris" for a name, "run" otherwise: the lemma as most entries spell

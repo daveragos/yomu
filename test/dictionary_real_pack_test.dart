@@ -1,7 +1,8 @@
-// Looks words up in a real built pack. Skipped unless YOMU_DICTIONARY_PACK
-// names the .sqlite file from tool/dictionary/build_pack.py:
+// Looks words up in real built packs. Each test is skipped unless its
+// variable names the .sqlite file from tool/dictionary/:
 //
 //   YOMU_DICTIONARY_PACK=out/yomu-dictionary-en-2025.sqlite \
+//   YOMU_WIKTIONARY_PACK=out/yomu-dictionary-enwikt-2026-10.sqlite \
 //     flutter test test/dictionary_real_pack_test.dart
 import 'dart:io';
 
@@ -44,4 +45,58 @@ void main() {
     expect(run.entries.first.senses.length, greaterThan(30));
     expect(run.ipa, isNotNull);
   }, skip: path == null ? 'Set YOMU_DICTIONARY_PACK to a built pack' : false);
+
+  final wiktPath = Platform.environment['YOMU_WIKTIONARY_PACK'];
+
+  test('Wiktionary has the words WordNet lacks', () async {
+    sqfliteFfiInit();
+    final wikt = DictionaryDatabase.wrap(
+      await databaseFactoryFfi.openDatabase(
+        wiktPath!,
+        options: OpenDatabaseOptions(readOnly: true),
+      ),
+    );
+    Future<List<String>> wiktWords(String text) async =>
+        (await wikt.lookUp(text)).map((h) => h.word).toList();
+
+    expect(await wikt.isValid(), isTrue);
+    expect((await wiktWords('the')).first, 'the');
+    expect((await wiktWords('yeeted')), contains('yeet'));
+    // A form's own rare entry comes after the word it is a form of.
+    expect((await wiktWords('ran')).first, 'run');
+    expect((await wiktWords('went')).first, 'go');
+    expect((await wiktWords('were')).first, 'be');
+    expect((await wiktWords('women')).first, 'woman');
+    // A word with plenty of meanings of its own stays first.
+    expect((await wiktWords('better')).first, 'better');
+    // British spellings lead to the entry they spell.
+    expect(await wiktWords('colour'), ['color']);
+    expect(await wiktWords('organise'), contains('organize'));
+    // Acronyms don't make forms of ordinary words.
+    expect(await wiktWords('felt'), isNot(contains(contains('luminous'))));
+    // The origin shows through a form, and short ones after a tree.
+    final ran = (await wikt.lookUp('ran')).first;
+    expect(ran.etymologies, isNotEmpty);
+    final outrun = (await wikt.lookUp('outrun')).first;
+    expect(outrun.etymologies.single, 'From out- + run.');
+    expect(await wiktWords('“Children,”'), contains('child'));
+
+    final serendipity = (await wikt.lookUp('serendipity')).first;
+    expect(serendipity.etymologies.single, contains('Walpole'));
+    expect(serendipity.ipa, isNotNull);
+
+    final yeet = (await wikt.lookUp('yeet')).first;
+    expect(
+      yeet.entries.expand((e) => e.senses).map((s) => s.definition),
+      contains(startsWith('(slang)')),
+    );
+    // Surnames are left out, the city stays.
+    final paris = (await wikt.lookUp('Paris')).first;
+    final meanings = paris.entries.expand((e) => e.senses).map(
+      (s) => s.definition,
+    );
+    expect(meanings, contains(contains('capital')));
+    expect(meanings.where((m) => m.contains('surname')), isEmpty);
+    await wikt.close();
+  }, skip: wiktPath == null ? 'Set YOMU_WIKTIONARY_PACK to a built pack' : false);
 }
