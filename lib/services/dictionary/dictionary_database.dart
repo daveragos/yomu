@@ -27,15 +27,20 @@ class DictionaryEntry {
     required this.senses,
     this.ipaUs,
     this.ipaGb,
+    this.etymology,
   });
 
   final String lemma;
 
-  /// `n`, `v`, `a` or `r`.
+  /// `n`, `v`, `a` or `r` in WordNet; written out ("preposition") in
+  /// Wiktionary.
   final String partOfSpeech;
   final List<DictionarySense> senses;
   final String? ipaUs;
   final String? ipaGb;
+
+  /// Where the word comes from (Wiktionary only).
+  final String? etymology;
 
   String get partOfSpeechLabel => switch (partOfSpeech) {
     'n' => 'noun',
@@ -52,6 +57,12 @@ class DictionaryHeadword {
 
   final String word;
   final List<DictionaryEntry> entries;
+
+  /// The word's origins, each once: parts of speech often share one.
+  List<String> get etymologies => [
+    for (final e in entries)
+      if (e.etymology != null && e.etymology!.isNotEmpty) e.etymology!,
+  ].toSet().toList();
 
   /// The first pronunciation among the entries, US first.
   String? get ipa {
@@ -127,10 +138,14 @@ class DictionaryDatabase {
     if (query.isEmpty) return const [];
 
     // Irregular forms point at specific entries ("better" → good, well).
+    // The base word with the most meanings first: "ran" is run before
+    // the rare rin.
     final formRows = await _db.rawQuery(
       'SELECT e.word_id AS word_id, e.id AS entry_id, w.key AS key '
       'FROM forms f JOIN entries e ON e.id = f.entry_id '
-      'JOIN words w ON w.id = e.word_id WHERE f.form = ? ORDER BY e.id',
+      'JOIN words w ON w.id = e.word_id WHERE f.form = ? '
+      'ORDER BY (SELECT count(*) FROM senses s WHERE s.entry_id = e.id) '
+      'DESC, e.id',
       [query],
     );
 
@@ -182,10 +197,22 @@ class DictionaryDatabase {
   /// How many headwords one lookup shows at most.
   static const maxHeadwords = 3;
 
+  /// Whether this pack has Wiktionary's extra columns: each meaning's own
+  /// synonyms, and word origins. WordNet's synonyms come from meanings
+  /// shared between words instead.
+  late final Future<bool> _hasOwnSynonyms = () async {
+    final columns = await _db.rawQuery('PRAGMA table_info(synsets)');
+    return columns.any((c) => c['name'] == 'synonyms');
+  }();
+
   Future<DictionaryHeadword?> _headword(int wordId, Set<int>? only) async {
+    final ownSynonyms = await _hasOwnSynonyms;
+    final extras = ownSynonyms
+        ? 'e.etymology AS etymology, y.synonyms AS own_synonyms, '
+        : '';
     final rows = await _db.rawQuery(
       'SELECT e.id AS entry_id, e.lemma AS lemma, e.pos AS pos, '
-      'e.ipa_us AS ipa_us, e.ipa_gb AS ipa_gb, '
+      'e.ipa_us AS ipa_us, e.ipa_gb AS ipa_gb, $extras'
       'y.id AS synset_id, y.definition AS definition, y.examples AS examples '
       'FROM entries e JOIN senses s ON s.entry_id = e.id '
       'JOIN synsets y ON y.id = s.synset_id '
@@ -194,8 +221,9 @@ class DictionaryDatabase {
     );
     if (rows.isEmpty) return null;
 
-    final synsetIds = {for (final r in rows) r['synset_id'] as int};
-    final synonyms = await _synonyms(synsetIds, wordId);
+    final synonyms = ownSynonyms
+        ? const <int, List<String>>{}
+        : await _synonyms({for (final r in rows) r['synset_id'] as int}, wordId);
 
     final entries = <int, _EntryBuilder>{};
     for (final r in rows) {
@@ -208,14 +236,18 @@ class DictionaryDatabase {
           pos: r['pos'] as String,
           ipaUs: r['ipa_us'] as String?,
           ipaGb: r['ipa_gb'] as String?,
+          etymology: r['etymology'] as String?,
         ),
       );
       final examples = r['examples'] as String?;
+      final own = r['own_synonyms'] as String?;
       b.senses.add(
         DictionarySense(
           definition: r['definition'] as String,
           examples: examples == null ? const [] : examples.split('\n'),
-          synonyms: synonyms[r['synset_id'] as int] ?? const [],
+          synonyms: own != null
+              ? own.split('\n')
+              : synonyms[r['synset_id'] as int] ?? const [],
         ),
       );
     }
@@ -264,12 +296,14 @@ class _EntryBuilder {
     required this.pos,
     this.ipaUs,
     this.ipaGb,
+    this.etymology,
   });
 
   final String lemma;
   final String pos;
   final String? ipaUs;
   final String? ipaGb;
+  final String? etymology;
   final senses = <DictionarySense>[];
 
   DictionaryEntry build() => DictionaryEntry(
@@ -278,6 +312,7 @@ class _EntryBuilder {
     senses: senses,
     ipaUs: ipaUs,
     ipaGb: ipaGb,
+    etymology: etymology,
   );
 }
 

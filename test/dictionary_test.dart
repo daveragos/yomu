@@ -184,6 +184,8 @@ void main() {
     DictionaryPack pack({String path = '/pack.gz', String? sha}) =>
         DictionaryPack(
           id: 'en',
+          name: 'Test',
+          summary: '',
           language: 'English',
           version: 'test',
           url: 'http://127.0.0.1:${server.port}$path',

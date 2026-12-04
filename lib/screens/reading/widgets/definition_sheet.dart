@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../components/desktop/adaptive_sheet.dart';
+import '../../../components/dictionary_pack_tile.dart';
 import '../../../core/breakpoints.dart';
 import '../../../core/yomu_colors.dart';
 import '../../../providers/dictionary_provider.dart';
@@ -48,6 +49,9 @@ class DefinitionSheet extends ConsumerStatefulWidget {
 
 class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
   Future<List<DictionaryHeadword>>? _results;
+
+  /// The dictionary [_results] came from; a new one looks the word up again.
+  DictionaryPack? _resultsFrom;
   int _selected = 0;
   final _expanded = <int>{};
 
@@ -66,10 +70,14 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
   Widget build(BuildContext context) {
     final colors = context.yomu;
     final dictionary = ref.watch(dictionaryProvider);
+    if (dictionary.installed != _resultsFrom) {
+      _resultsFrom = dictionary.installed;
+      _results = null;
+      _selected = 0;
+      _expanded.clear();
+    }
     if (dictionary.isInstalled) {
       _results ??= ref.read(dictionaryProvider.notifier).lookUp(widget.word);
-    } else {
-      _results = null;
     }
 
     final maxHeight =
@@ -92,11 +100,11 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
           children: [
             const Center(child: SheetHandle(margin: EdgeInsets.only(top: 12))),
             Flexible(
-              child: switch (dictionary.status) {
-                DictionaryStatus.checking => _loading(colors),
-                DictionaryStatus.installed => _definitions(colors),
-                _ => _offer(colors, dictionary),
-              },
+              child: dictionary.checking
+                  ? _loading(colors)
+                  : dictionary.isInstalled
+                  ? _definitions(colors)
+                  : _offer(colors, dictionary),
             ),
           ],
         ),
@@ -145,8 +153,7 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
   // Not downloaded yet, or downloading.
 
   Widget _offer(YomuColors colors, DictionaryState dictionary) {
-    final pack = ref.read(dictionaryProvider.notifier).pack;
-    final size = formatMegabytes(pack.downloadBytes);
+    final packs = ref.read(dictionaryProvider.notifier).packs;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,55 +165,22 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Download the ${pack.language} dictionary once to read '
-                  'definitions right here, even offline.',
+                  'Download a dictionary once to read definitions right '
+                  'here, even offline.',
                   style: TextStyle(
                     color: colors.textPrimary,
                     fontSize: 15,
                     height: 1.45,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '$size download · ${pack.source}',
-                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                ),
                 if (dictionary.error != null) ...[
                   const SizedBox(height: 12),
-                  Text(
-                    dictionary.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 13,
-                    ),
-                  ),
+                  _error(dictionary.error!),
                 ],
-                const SizedBox(height: 20),
-                if (dictionary.isDownloading)
-                  DictionaryProgress(
-                    progress: dictionary.progress,
-                    totalBytes: pack.downloadBytes,
-                    onCancel: ref
-                        .read(dictionaryProvider.notifier)
-                        .cancelDownload,
-                  )
-                else
-                  SizedBox(
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: () =>
-                          ref.read(dictionaryProvider.notifier).download(),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colors.accent,
-                        foregroundColor: colors.onAccent,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text('Download dictionary ($size)'),
-                    ),
-                  ),
+                for (final pack in packs) ...[
+                  const SizedBox(height: 12),
+                  DictionaryPackTile(pack: pack),
+                ],
                 const SizedBox(height: 8),
                 _elsewhereButton(colors),
               ],
@@ -216,6 +190,11 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
       ),
     );
   }
+
+  Widget _error(String message) => Text(
+    message,
+    style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13),
+  );
 
   Widget _elsewhereButton(YomuColors colors) => TextButton.icon(
     onPressed: _openElsewhere,
@@ -275,6 +254,8 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
                   children: [
                     for (var i = 0; i < headword.entries.length; i++)
                       _entry(colors, i, headword.entries[i]),
+                    for (final origin in headword.etymologies)
+                      _origin(colors, origin),
                   ],
                 ),
               ),
@@ -283,6 +264,34 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
           ],
         );
       },
+    );
+  }
+
+  Widget _origin(YomuColors colors, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'origin',
+            style: TextStyle(
+              color: colors.textSecondary,
+              fontSize: 14,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            text,
+            style: TextStyle(
+              color: colors.textSecondary,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -392,6 +401,12 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
   }
 
   Widget _notFound(YomuColors colors) {
+    final dictionary = ref.read(dictionaryProvider);
+    final packs = ref.read(dictionaryProvider.notifier).packs;
+    // The richer dictionaries after the installed one, to switch to.
+    final richer = packs
+        .skip(packs.indexOf(dictionary.installed!) + 1)
+        .toList();
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -399,14 +414,30 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
           _heading(colors, _plainWord),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            child: Text(
-              'This word isn’t in the dictionary. Names and very new words '
-              'often aren’t.',
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 15,
-                height: 1.45,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  richer.isEmpty
+                      ? 'This word isn’t in the dictionary.'
+                      : 'This word isn’t in ${dictionary.installed!.name}. '
+                            '${richer.first.name} has more words, names and '
+                            'slang.',
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 15,
+                    height: 1.45,
+                  ),
+                ),
+                if (dictionary.error != null) ...[
+                  const SizedBox(height: 12),
+                  _error(dictionary.error!),
+                ],
+                for (final pack in richer) ...[
+                  const SizedBox(height: 12),
+                  DictionaryPackTile(pack: pack),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 8),
@@ -451,7 +482,7 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
   }
 
   Widget _footer(YomuColors colors) {
-    final pack = ref.read(dictionaryProvider.notifier).pack;
+    final pack = ref.read(dictionaryProvider).installed;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 24, 16),
       child: Column(
@@ -461,7 +492,9 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
           Padding(
             padding: const EdgeInsets.only(left: 8),
             child: Text(
-              'Definitions from ${pack.source}, ${pack.license}',
+              pack == null
+                  ? ''
+                  : 'Definitions from ${pack.source}, ${pack.license}',
               style: TextStyle(color: colors.tint(0.4), fontSize: 11),
             ),
           ),
@@ -511,61 +544,6 @@ class _HeadwordChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Download progress with a cancel button; also used in Settings.
-class DictionaryProgress extends StatelessWidget {
-  const DictionaryProgress({
-    super.key,
-    required this.progress,
-    required this.totalBytes,
-    required this.onCancel,
-  });
-
-  final double progress;
-  final int totalBytes;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.yomu;
-    final done = (progress * totalBytes).round();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(
-            value: progress > 0 ? progress : null,
-            minHeight: 6,
-            color: colors.accent,
-            backgroundColor: colors.tint(0.1),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                progress >= 1
-                    ? 'Installing…'
-                    : 'Downloading… ${formatMegabytes(done)} of '
-                          '${formatMegabytes(totalBytes)}',
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-            ),
-            TextButton(
-              onPressed: progress >= 1 ? null : onCancel,
-              style: TextButton.styleFrom(
-                foregroundColor: colors.textPrimary,
-              ),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

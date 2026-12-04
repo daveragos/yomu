@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/yomu_colors.dart';
 import '../providers/dictionary_provider.dart';
-import '../screens/reading/widgets/definition_sheet.dart'
-    show DictionaryProgress;
+import 'dictionary_pack_tile.dart';
 import '../services/dictionary/dictionary_pack.dart';
 import '../services/system_dictionary.dart';
 import 'glass_container.dart';
@@ -19,16 +18,6 @@ class DictionarySettingsCard extends ConsumerWidget {
     final colors = context.yomu;
     final dictionary = ref.watch(dictionaryProvider);
     final notifier = ref.read(dictionaryProvider.notifier);
-    final pack = notifier.pack;
-
-    final String status;
-    if (dictionary.isInstalled) {
-      status = 'Downloaded · ${formatMegabytes(pack.installedBytes)} on this device';
-    } else if (dictionary.isDownloading) {
-      status = 'Downloading';
-    } else {
-      status = 'Not downloaded · ${formatMegabytes(pack.downloadBytes)}';
-    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -66,61 +55,20 @@ class DictionarySettingsCard extends ConsumerWidget {
             const SizedBox(height: 16),
             Divider(color: colors.tint(0.1), height: 1),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${pack.language} dictionary',
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        status,
-                        style: TextStyle(color: colors.tint(0.5), fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                if (dictionary.isInstalled)
-                  TextButton(
-                    onPressed: () => _confirmRemove(context, notifier),
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.textSecondary,
-                    ),
-                    child: const Text('Remove'),
-                  )
-                else if (!dictionary.isDownloading &&
-                    dictionary.status != DictionaryStatus.checking)
-                  OutlinedButton.icon(
-                    onPressed: notifier.download,
-                    icon: Icon(
-                      Icons.download_rounded,
-                      size: 18,
-                      color: colors.accent,
-                    ),
-                    label: const Text('Download'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.textPrimary,
-                      side: BorderSide(color: colors.outline),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-              ],
+            Text(
+              'Dictionary',
+              style: TextStyle(color: colors.textPrimary, fontSize: 16),
             ),
-            if (dictionary.isDownloading) ...[
+            const SizedBox(height: 2),
+            Text(
+              'One is kept on this device; downloading the other replaces it.',
+              style: TextStyle(color: colors.tint(0.5), fontSize: 12),
+            ),
+            for (final pack in notifier.packs) ...[
               const SizedBox(height: 12),
-              DictionaryProgress(
-                progress: dictionary.progress,
-                totalBytes: pack.downloadBytes,
-                onCancel: notifier.cancelDownload,
+              DictionaryPackTile(
+                pack: pack,
+                onRemove: () => _confirmRemove(context, notifier, pack),
               ),
             ],
             if (dictionary.error != null) ...[
@@ -135,7 +83,12 @@ class DictionarySettingsCard extends ConsumerWidget {
             ],
             const SizedBox(height: 12),
             Text(
-              'Definitions from ${pack.source}, ${pack.license}.',
+              [
+                for (final pack in notifier.packs)
+                  pack.source == pack.name
+                      ? '${pack.name}, ${pack.license}.'
+                      : '${pack.name}: ${pack.source}, ${pack.license}.',
+              ].join(' '),
               style: TextStyle(color: colors.tint(0.4), fontSize: 11),
             ),
           ],
@@ -147,6 +100,7 @@ class DictionarySettingsCard extends ConsumerWidget {
   Future<void> _confirmRemove(
     BuildContext context,
     DictionaryNotifier notifier,
+    DictionaryPack pack,
   ) async {
     final colors = context.yomu;
     final confirm = await showDialog<bool>(
@@ -154,11 +108,11 @@ class DictionarySettingsCard extends ConsumerWidget {
       builder: (context) => AlertDialog(
         backgroundColor: colors.surface,
         title: Text(
-          'Remove the dictionary?',
+          'Remove ${pack.name}?',
           style: TextStyle(color: colors.textPrimary),
         ),
         content: Text(
-          'This frees ${formatMegabytes(notifier.pack.installedBytes)}. '
+          'This frees ${formatMegabytes(pack.installedBytes)}. '
           'You can download it again any time.',
           style: TextStyle(color: colors.tint(0.70)),
         ),
