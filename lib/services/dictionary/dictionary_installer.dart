@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -46,10 +47,10 @@ class DictionaryInstaller {
 
   /// Downloads and unpacks the pack, reporting the fraction downloaded.
   Future<File> install({void Function(double progress)? onProgress}) async {
-    await directory.create(recursive: true);
     final download = File('${installedFile.path}.gz.part');
     final unpacked = File('${installedFile.path}.part');
     try {
+      await directory.create(recursive: true);
       final digest = await _download(download, onProgress);
       if (digest != pack.sha256) {
         throw const DictionaryInstallException(
@@ -82,10 +83,23 @@ class DictionaryInstaller {
       throw const DictionaryInstallException(
         "Couldn't save the dictionary. Check that there is free space.",
       );
+    } catch (e) {
+      // TLS failures (a wrong clock, a captive portal), a bad gzip stream.
+      if (_cancelled) {
+        throw const DictionaryInstallException('Download cancelled.');
+      }
+      debugPrint('Dictionary download failed: $e');
+      throw const DictionaryInstallException(
+        "Couldn't download the dictionary. Try again.",
+      );
     } finally {
       _client.close();
       for (final f in [download, unpacked]) {
-        if (await f.exists()) await f.delete();
+        try {
+          if (await f.exists()) await f.delete();
+        } on FileSystemException {
+          // Left for the next download to overwrite.
+        }
       }
     }
   }

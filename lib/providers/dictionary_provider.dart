@@ -93,14 +93,20 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
 
   /// Completes once the saved choice and the installed file are known.
   Future<void> get ready => _ready;
-  DictionaryDatabase? _db;
+  Future<DictionaryDatabase>? _db;
   DictionaryInstaller? _installer;
 
-  /// Downloaded data that can be fetched again, so not in the backed-up
-  /// documents folder.
-  static Future<Directory> _defaultDirectory() async => Directory(
-    p.join((await getApplicationSupportDirectory()).path, 'dictionaries'),
-  );
+  /// Data that can be downloaded again stays out of backups. On phones that
+  /// means the cache folder: Android backs up the files folder (and stops
+  /// backing up an app over 25 MB), iOS backs up Application Support. The
+  /// system may clear the cache when space runs low; the sheet then offers
+  /// the download again.
+  static Future<Directory> _defaultDirectory() async {
+    final base = Platform.isAndroid || Platform.isIOS
+        ? await getApplicationCacheDirectory()
+        : await getApplicationSupportDirectory();
+    return Directory(p.join(base.path, 'dictionaries'));
+  }
 
   Future<File> _file() async =>
       File(p.join((await _directory()).path, pack.fileName));
@@ -117,7 +123,12 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
     } catch (_) {
       // Keep the default.
     }
-    final installed = await (await _file()).exists();
+    var installed = false;
+    try {
+      installed = await (await _file()).exists();
+    } catch (e) {
+      debugPrint('Dictionary folder unavailable: $e');
+    }
     if (!mounted) return;
     state = state.copyWith(
       lookupSource: source,
@@ -148,11 +159,16 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
       progress: 0,
       clearError: true,
     );
-    final installer = _installer = DictionaryInstaller(
-      pack: pack,
-      directory: await _directory(),
-    );
+    DictionaryInstaller? installer;
     try {
+      final directory = await _directory();
+      if (_cancelledByUser) {
+        throw const DictionaryInstallException('Download cancelled.');
+      }
+      installer = _installer = DictionaryInstaller(
+        pack: pack,
+        directory: directory,
+      );
       await installer.install(
         onProgress: (progress) {
           // A rebuild per percent is plenty.
@@ -174,6 +190,16 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
         );
       }
       return false;
+    } catch (e) {
+      // Anything unexpected must not leave the status on "downloading".
+      debugPrint('Dictionary download failed: $e');
+      if (mounted) {
+        state = state.copyWith(
+          status: DictionaryStatus.notInstalled,
+          error: "Couldn't download the dictionary. Try again.",
+        );
+      }
+      return false;
     } finally {
       _cancelledByUser = false;
       if (identical(_installer, installer)) _installer = null;
@@ -183,9 +209,9 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
   bool _cancelledByUser = false;
 
   void cancelDownload() {
-    if (_installer == null) return;
+    if (!state.isDownloading) return;
     _cancelledByUser = true;
-    _installer!.cancel();
+    _installer?.cancel();
   }
 
   /// Deletes the installed dictionary.
@@ -193,7 +219,11 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
     await _ready;
     final db = _db;
     _db = null;
-    await db?.close();
+    try {
+      await (await db)?.close();
+    } catch (_) {
+      // It never opened; nothing to close.
+    }
     final file = await _file();
     if (await file.exists()) await file.delete();
     if (mounted) {
@@ -206,24 +236,33 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
   Future<List<DictionaryHeadword>> lookUp(String text) async {
     await _ready;
     if (!state.isInstalled) throw StateError('No dictionary installed');
-    var db = _db;
-    if (db == null) {
-      db = await DictionaryDatabase.open((await _file()).path);
-      if (!await db.isValid()) {
-        // A damaged file: drop it so the sheet offers the download again.
-        await db.close();
-        await remove();
-        throw StateError('The dictionary file was damaged');
-      }
-      _db = db;
-    }
+    // One open for lookups that arrive together.
+    final db = await (_db ??= _open());
     return db.lookUp(text);
+  }
+
+  Future<DictionaryDatabase> _open() async {
+    final file = await _file();
+    DictionaryDatabase? db;
+    try {
+      // The system cleared it (phones keep it in the cache folder), or it
+      // was damaged: drop it so the sheet offers the download again.
+      if (!await file.exists()) throw StateError('Dictionary file missing');
+      db = await DictionaryDatabase.open(file.path);
+      if (!await db.isValid()) throw StateError('Dictionary file damaged');
+      return db;
+    } catch (_) {
+      await db?.close();
+      _db = null;
+      await remove();
+      rethrow;
+    }
   }
 
   @override
   void dispose() {
     _installer?.cancel();
-    _db?.close();
+    _db?.then((db) => db.close(), onError: (_) {});
     super.dispose();
   }
 }

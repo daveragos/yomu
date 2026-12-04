@@ -59,7 +59,7 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
 
   Future<void> _openElsewhere() async {
     Navigator.of(context).pop();
-    await SystemDictionary.lookUpElsewhere(_plainWord);
+    await SystemDictionary.lookUpElsewhere(widget.word.trim());
   }
 
   @override
@@ -235,6 +235,10 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
         if (snapshot.connectionState != ConnectionState.done) {
           return _loading(colors);
         }
+        if (snapshot.hasError) {
+          debugPrint('Dictionary lookup failed: ${snapshot.error}');
+          return _readError(colors);
+        }
         final headwords = snapshot.data ?? const [];
         if (headwords.isEmpty) return _notFound(colors);
         final selected = _selected.clamp(0, headwords.length - 1);
@@ -406,6 +410,40 @@ class _DefinitionSheetState extends ConsumerState<DefinitionSheet> {
             ),
           ),
           const SizedBox(height: 8),
+          _footer(colors),
+        ],
+      ),
+    );
+  }
+
+  Widget _readError(YomuColors colors) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _heading(colors, _plainWord),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            child: Text(
+              'Couldn’t read the dictionary just now.',
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 15,
+                height: 1.45,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 24, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => _results = null),
+                style: TextButton.styleFrom(foregroundColor: colors.accent),
+                child: const Text('Try again'),
+              ),
+            ),
+          ),
           _footer(colors),
         ],
       ),

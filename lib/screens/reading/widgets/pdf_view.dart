@@ -401,9 +401,10 @@ class _ReadingPdfViewState extends State<ReadingPdfView> {
     );
   }
 
+  /// The whole selection: the reader looks a short phrase up as one.
   void _lookup(String text) {
-    final word = text.trim().split(RegExp(r'\s+')).first;
-    if (word.isNotEmpty) widget.onLookup?.call(word);
+    final selection = text.trim();
+    if (selection.isNotEmpty) widget.onLookup?.call(selection);
   }
 
   /// Menu for selected text, placed by pdfrx next to the selection.

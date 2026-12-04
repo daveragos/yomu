@@ -283,16 +283,18 @@ class _EntryBuilder {
 
 final _edgePunctuation = RegExp(r"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$", unicode: true);
 
-/// [text] as a dictionary key: trimmed of the punctuation a selection
-/// picks up around a word ("“Run,”" → "run"), lowercase, with curly
-/// apostrophes made straight and spaces collapsed.
-String cleanLookupText(String text) {
+/// [text] trimmed of the punctuation a selection picks up around a word
+/// ("“Run,”" → "Run"), with curly apostrophes made straight and spaces
+/// collapsed. Keeps its case, for the vocabulary list.
+String trimLookupSelection(String text) {
   return text
       .replaceAll(RegExp('[‘’ʼ]'), "'")
       .replaceAll(RegExp(r'\s+'), ' ')
-      .replaceAll(_edgePunctuation, '')
-      .toLowerCase();
+      .replaceAll(_edgePunctuation, '');
 }
+
+/// [text] as a dictionary key: [trimLookupSelection], lowercase.
+String cleanLookupText(String text) => trimLookupSelection(text).toLowerCase();
 
 /// Suffix rules from WordNet's morphy: (ending, replacement).
 const _suffixRules = <(String, String)>[

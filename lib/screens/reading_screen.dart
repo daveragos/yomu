@@ -53,7 +53,7 @@ import '../components/desktop/adaptive_sheet.dart';
 import '../components/desktop/route_shortcuts.dart';
 import '../core/platform_caps.dart';
 import '../services/library_files.dart';
-import '../services/dictionary/dictionary_database.dart' show cleanLookupText;
+import '../services/dictionary/dictionary_database.dart' show trimLookupSelection;
 import 'reading/widgets/definition_sheet.dart';
 import '../core/breakpoints.dart';
 import './reading/widgets/reader_column.dart';
@@ -3009,8 +3009,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     // A short phrase ("ice cream") is looked up whole; a longer selection
     // by its first word.
     final words = word.trim().split(RegExp(r'\s+'));
-    final cleaned = cleanLookupText(words.length <= 4 ? word : words.first);
-    final lookupWord = cleaned.isEmpty ? words.first : cleaned;
+    final trimmed = trimLookupSelection(
+      words.length <= 4 ? word : words.first,
+    );
+    final lookupWord = trimmed.isEmpty ? words.first : trimmed;
     if (lookupWord.isEmpty) return;
 
     final book = ref.read(currentlyReadingProvider);

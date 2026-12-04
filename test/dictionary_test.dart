@@ -61,6 +61,11 @@ void main() {
       expect(cleanLookupText('ice\n  cream'), 'ice cream');
       expect(cleanLookupText('...'), '');
     });
+
+    test('trimLookupSelection keeps the case for the vocabulary list', () {
+      expect(trimLookupSelection('“Paris,”'), 'Paris');
+      expect(trimLookupSelection(' ice\ncream. '), 'ice cream');
+    });
   });
 
   group('lookupCandidates', () {
