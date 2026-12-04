@@ -139,7 +139,7 @@ void main() {
     expect(result.single.entries.single.senses.single.definition,
         'move abruptly');
 
-    await dictionary.remove();
+    await dictionary.remove(wordnet);
     expect(dictionary.state.isInstalled, isFalse);
     expect(installDir.listSync(), isEmpty);
     dictionary.dispose();
@@ -171,6 +171,40 @@ void main() {
     await restarted.ready;
     expect(restarted.state.installed, wiktionary);
     dictionary.dispose();
+    restarted.dispose();
+  });
+
+  test('Remove on the replaced dictionary keeps the one that replaced it',
+      () async {
+    final dictionary = notifier();
+    expect(await dictionary.download(wordnet), isTrue);
+    // A "Remove WordNet?" dialog was open while Wiktionary finished.
+    expect(await dictionary.download(wiktionary), isTrue);
+    await dictionary.remove(wordnet);
+    expect(dictionary.state.installed, wiktionary);
+    expect(
+      installDir.listSync().map((f) => p.basename(f.path)),
+      [wiktionary.fileName],
+    );
+    expect((await dictionary.lookUp('lurch')).single.word, 'lurch');
+    dictionary.dispose();
+  });
+
+  test('an interrupted switch is tidied up on the next start', () async {
+    final dictionary = notifier();
+    expect(await dictionary.download(wordnet), isTrue);
+    dictionary.dispose();
+    // The app stopped after the new file was in place, before the old one
+    // was deleted.
+    final old = File(p.join(installDir.path, wordnet.fileName));
+    final copy = File(p.join(installDir.path, wiktionary.fileName));
+    await old.copy(copy.path);
+    await copy.setLastModified(DateTime.now().add(const Duration(minutes: 1)));
+
+    final restarted = notifier();
+    await restarted.ready;
+    expect(restarted.state.installed, wiktionary);
+    expect(old.existsSync(), isFalse);
     restarted.dispose();
   });
 

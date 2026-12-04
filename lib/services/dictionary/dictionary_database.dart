@@ -27,7 +27,6 @@ class DictionaryEntry {
     required this.senses,
     this.ipaUs,
     this.ipaGb,
-    this.etymology,
   });
 
   final String lemma;
@@ -38,9 +37,6 @@ class DictionaryEntry {
   final List<DictionarySense> senses;
   final String? ipaUs;
   final String? ipaGb;
-
-  /// Where the word comes from (Wiktionary only).
-  final String? etymology;
 
   String get partOfSpeechLabel => switch (partOfSpeech) {
     'n' => 'noun',
@@ -53,16 +49,18 @@ class DictionaryEntry {
 
 /// A headword and its entries, most used part of speech first.
 class DictionaryHeadword {
-  const DictionaryHeadword(this.word, this.entries);
+  const DictionaryHeadword(this.word, this.entries, {this.etymologies = const []});
 
   final String word;
   final List<DictionaryEntry> entries;
 
-  /// The word's origins, each once: parts of speech often share one.
-  List<String> get etymologies => [
-    for (final e in entries)
-      if (e.etymology != null && e.etymology!.isNotEmpty) e.etymology!,
-  ].toSet().toList();
+  /// The word's origins, each once. They come from all its entries, also
+  /// those a word form leaves out: "ran" shows run the verb, whose origin
+  /// the pack may keep on run the noun.
+  final List<String> etymologies;
+
+  /// How many meanings the entries have between them.
+  int get senseCount => entries.fold(0, (n, e) => n + e.senses.length);
 
   /// The first pronunciation among the entries, US first.
   String? get ipa {
@@ -191,8 +189,21 @@ class DictionaryDatabase {
       final headword = await _headword(wordId, wanted[wordId]);
       if (headword != null) result.add(headword);
     }
+    // A form with only a rare meaning of its own ("were": a shapeshifter,
+    // "went": an obsolete word for a path) comes after the word it is a
+    // form of, which is what a reader almost always means.
+    if (exact != null &&
+        result.length > 1 &&
+        result.first.senseCount <= rareSenses &&
+        result[1].senseCount > result.first.senseCount) {
+      result.insert(1, result.removeAt(0));
+    }
     return result;
   }
+
+  /// At most this many meanings make a word's own entry "rare" next to the
+  /// word it is a form of.
+  static const rareSenses = 2;
 
   /// How many headwords one lookup shows at most.
   static const maxHeadwords = 3;
@@ -226,7 +237,10 @@ class DictionaryDatabase {
         : await _synonyms({for (final r in rows) r['synset_id'] as int}, wordId);
 
     final entries = <int, _EntryBuilder>{};
+    final origins = <String>{};
     for (final r in rows) {
+      final origin = r['etymology'] as String?;
+      if (origin != null && origin.isNotEmpty) origins.add(origin);
       final entryId = r['entry_id'] as int;
       if (only != null && !only.contains(entryId)) continue;
       final b = entries.putIfAbsent(
@@ -236,7 +250,6 @@ class DictionaryDatabase {
           pos: r['pos'] as String,
           ipaUs: r['ipa_us'] as String?,
           ipaGb: r['ipa_gb'] as String?,
-          etymology: r['etymology'] as String?,
         ),
       );
       final examples = r['examples'] as String?;
@@ -256,7 +269,11 @@ class DictionaryDatabase {
     // The part of speech with the most meanings is usually the one meant.
     final built = entries.values.map((b) => b.build()).toList()
       ..sort((a, b) => b.senses.length.compareTo(a.senses.length));
-    return DictionaryHeadword(_displayWord(built), built);
+    return DictionaryHeadword(
+      _displayWord(built),
+      built,
+      etymologies: origins.toList(),
+    );
   }
 
   /// "Paris" for a name, "run" otherwise: the lemma as most entries spell
@@ -296,14 +313,12 @@ class _EntryBuilder {
     required this.pos,
     this.ipaUs,
     this.ipaGb,
-    this.etymology,
   });
 
   final String lemma;
   final String pos;
   final String? ipaUs;
   final String? ipaGb;
-  final String? etymology;
   final senses = <DictionarySense>[];
 
   DictionaryEntry build() => DictionaryEntry(
@@ -312,7 +327,6 @@ class _EntryBuilder {
     senses: senses,
     ipaUs: ipaUs,
     ipaGb: ipaGb,
-    etymology: etymology,
   );
 }
 

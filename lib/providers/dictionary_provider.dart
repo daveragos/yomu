@@ -102,6 +102,9 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
   final Future<Directory> Function() _directory;
   late final Future<void> _ready;
   Future<DictionaryDatabase>? _db;
+
+  /// The dictionary [_db] was opened from.
+  DictionaryPack? _dbPack;
   DictionaryInstaller? _installer;
 
   /// Completes once the saved choice and the installed file are known.
@@ -146,6 +149,12 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
           newest = modified;
           installed = pack;
         }
+      }
+      // An interrupted switch leaves the old one behind too.
+      for (final pack in packs) {
+        if (pack == installed) continue;
+        final file = await _file(pack);
+        if (await file.exists()) await file.delete();
       }
     } catch (e) {
       debugPrint('Dictionary folder unavailable: $e');
@@ -199,19 +208,21 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
           }
         },
       );
+      // The new one is in use before the old one goes, so a lookup in
+      // between never opens (or deletes) a file that is about to go.
+      if (mounted) {
+        state = state.copyWith(
+          installed: pack,
+          clearDownloading: true,
+          progress: 1,
+        );
+      }
       await _closeDatabase();
-      // The one it replaces.
       for (final other in packs) {
         if (other == pack) continue;
         final file = await _file(other);
         if (await file.exists()) await file.delete();
       }
-      if (!mounted) return true;
-      state = state.copyWith(
-        installed: pack,
-        clearDownloading: true,
-        progress: 1,
-      );
       return true;
     } on DictionaryInstallException catch (e) {
       if (mounted) {
@@ -246,21 +257,23 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
     _installer?.cancel();
   }
 
-  /// Deletes the installed dictionary.
-  Future<void> remove() async {
+  /// Deletes [pack] if it is the installed dictionary; by then it may
+  /// have been replaced, and the one that replaced it stays.
+  Future<void> remove(DictionaryPack pack) async {
     await _ready;
-    final pack = state.installed;
-    await _closeDatabase();
-    if (pack != null) {
-      final file = await _file(pack);
-      if (await file.exists()) await file.delete();
+    if (state.installed != pack) return;
+    if (_dbPack == pack) await _closeDatabase();
+    final file = await _file(pack);
+    if (await file.exists()) await file.delete();
+    if (mounted && state.installed == pack) {
+      state = state.copyWith(clearInstalled: true);
     }
-    if (mounted) state = state.copyWith(clearInstalled: true);
   }
 
   Future<void> _closeDatabase() async {
     final db = _db;
     _db = null;
+    _dbPack = null;
     try {
       await (await db)?.close();
     } catch (_) {
@@ -274,7 +287,10 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
     await _ready;
     final pack = state.installed;
     if (pack == null) throw StateError('No dictionary installed');
+    // Opened from another dictionary before a switch: open this one.
+    if (_db != null && _dbPack != pack) await _closeDatabase();
     // One open for lookups that arrive together.
+    _dbPack = pack;
     final db = await (_db ??= _open(pack));
     return db.lookUp(text);
   }
@@ -291,8 +307,11 @@ class DictionaryNotifier extends StateNotifier<DictionaryState> {
       return db;
     } catch (_) {
       await db?.close();
-      _db = null;
-      await remove();
+      if (_dbPack == pack) {
+        _db = null;
+        _dbPack = null;
+      }
+      await remove(pack);
       rethrow;
     }
   }

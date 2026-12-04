@@ -81,7 +81,7 @@ class DictionaryPack {
     id: 'enwikt',
     name: 'Wiktionary',
     summary:
-        'Richer: 697,000 words, with names, slang, usage labels and word '
+        'Richer: 695,000 words, with names, slang, usage labels and word '
         'origins.',
     language: 'English',
     version: '2026-10',
@@ -91,9 +91,9 @@ class DictionaryPack {
           'https://github.com/daveragos/yomu/releases/download/'
           'dictionary-enwikt-2026-10/yomu-dictionary-enwikt-2026-10.sqlite.gz',
     ),
-    downloadBytes: 85988616,
-    installedBytes: 197763072,
-    sha256: 'a8525553c85ffdfdfe123a9e85fda18c42e4c449160d94aa9ffc3e96855baa6f',
+    downloadBytes: 86345631,
+    installedBytes: 199593984,
+    sha256: '637700cdaef298c9bae5928e657de3e17c2a64eba14b44855441826b44e02a61',
     source: 'Wiktionary',
     license: 'CC BY-SA 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',

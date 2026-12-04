@@ -25,7 +25,8 @@ Future<void> _writeFixture(String path) async {
     INSERT INTO meta VALUES ('version', 'test');
 
     INSERT INTO words VALUES (1, 'run'), (2, 'running'), (3, 'mouse'),
-      (4, 'ice cream'), (5, 'sprint'), (6, 'scamper');
+      (4, 'ice cream'), (5, 'sprint'), (6, 'scamper'), (7, 'dances'),
+      (8, 'dance');
     INSERT INTO entries VALUES
       (1, 1, 'run', 'n', NULL, NULL),
       (2, 1, 'run', 'v', 'ɹʌn', NULL),
@@ -33,17 +34,21 @@ Future<void> _writeFixture(String path) async {
       (4, 3, 'mouse', 'n', 'maʊs', NULL),
       (5, 4, 'ice cream', 'n', NULL, NULL),
       (6, 5, 'sprint', 'v', NULL, NULL),
-      (7, 6, 'scamper', 'v', NULL, NULL);
+      (7, 6, 'scamper', 'v', NULL, NULL),
+      (8, 7, 'dances', 'n', NULL, NULL),
+      (9, 8, 'dance', 'v', NULL, NULL);
     INSERT INTO synsets VALUES
       (1, 'a score in baseball', NULL),
       (2, 'move fast by using one''s feet', 'Don''t run\nrun for the bus'),
       (3, 'carry out a process', NULL),
       (4, 'the act of running', NULL),
       (5, 'a small rodent', NULL),
-      (6, 'frozen dessert', NULL);
+      (6, 'frozen dessert', NULL),
+      (7, 'a social gathering', NULL), (8, 'a school event', NULL),
+      (9, 'a ballet season', NULL), (10, 'move to music', NULL);
     INSERT INTO senses VALUES
       (1, 0, 1), (2, 0, 2), (2, 1, 3), (3, 0, 4), (4, 0, 5), (5, 0, 6),
-      (6, 0, 2), (7, 0, 2);
+      (6, 0, 2), (7, 0, 2), (8, 0, 7), (8, 1, 8), (8, 2, 9), (9, 0, 10);
     INSERT INTO forms VALUES ('mice', 4), ('ran', 2);
   ''');
   await db.close();
@@ -128,9 +133,16 @@ void main() {
       expect(first.synonyms, ['sprint', 'scamper']);
     });
 
-    test('offers the word as written, then its base form', () async {
+    test('puts a rare form after the word it is a form of', () async {
+      // "running" has one meaning here, "run" three: the reader means run.
       final result = await dictionary.lookUp('running');
-      expect(result.map((h) => h.word), ['running', 'run']);
+      expect(result.map((h) => h.word), ['run', 'running']);
+    });
+
+    test('keeps a word with meanings of its own first', () async {
+      // "dances" has three meanings of its own, "dance" one.
+      final result = await dictionary.lookUp('dances');
+      expect(result.map((h) => h.word), ['dances', 'dance']);
     });
 
     test('follows irregular forms to their entry only', () async {

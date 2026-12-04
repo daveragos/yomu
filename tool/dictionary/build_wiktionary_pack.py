@@ -138,25 +138,28 @@ NAME_ONLY = re.compile(
 
 def etymology_text(entry):
     """The prose of an entry's etymology, without the "Etymology tree" box
-    wiktextract renders before it as one short line per ancestor."""
+    wiktextract renders before it as one line per ancestor, ending with
+    the word itself ("English microwave")."""
     text = entry.get("etymology_text")
     if not text:
         return None
     lines = text.split("\n")
     if lines[0].strip() == "Etymology tree":
-        lines = lines[1:]
-        while lines and len(lines[0].split()) < 6:
-            lines = lines[1:]
+        last = f"English {entry.get('word', '')}".lower()
+        ends = [i for i, line in enumerate(lines) if line.strip().lower() == last]
+        # Without the word's own line the tree can't be told from the
+        # prose; leave the origin out rather than show the tree.
+        lines = lines[ends[-1] + 1:] if ends else []
     text = " ".join(" ".join(lines).split())
     return shorten(text, MAX_ETYMOLOGY_CHARS) if text else None
 
 
-def sense_text(sense):
+def sense_text(sense, pos):
     glosses = sense.get("glosses") or sense.get("raw_glosses")
     if not glosses:
         return None
     gloss = " ".join(glosses[-1].split())
-    if NAME_ONLY.match(gloss):
+    if pos == "proper noun" and NAME_ONLY.match(gloss):
         return None
     labels = []
     for tag in sense.get("tags", ()):
@@ -200,13 +203,38 @@ def is_pointer(sense):
     )
 
 
+# A meaning that only names the spelling it varies: "Commonwealth and
+# Ireland standard spelling of color.", "Non-Oxford British standard
+# spelling of organize." Wiktionary marks these with a link, not with
+# form_of or alt_of.
+SPELLING_OF = re.compile(
+    r"^[^.;:()]{0,60}\bspelling of [^.;:()\s]+(?: [^.;:()\s]+){0,3}\.?$"
+)
+
+
+def spelling_target(sense):
+    glosses = sense.get("glosses") or ()
+    links = sense.get("links") or ()
+    if len(glosses) == 1 and links and SPELLING_OF.match(glosses[0].strip()):
+        return links[-1][0].strip() or None
+    return None
+
+
 def pointer_target(sense):
     for key in ("form_of", "alt_of"):
         for target in sense.get(key, ()):
             word = target.get("word", "").strip()
             if word:
                 return word
-    return None
+    return spelling_target(sense)
+
+
+def is_abbreviation(word, sense):
+    """Acronyms and abbreviations: "FELT" isn't a form of felt."""
+    tags = set(sense.get("tags", ()))
+    return bool(tags & {"abbreviation", "acronym", "initialism"}) or (
+        len(word) > 1 and word.isupper()
+    )
 
 
 def main(src, version, out_dir):
@@ -247,15 +275,19 @@ def main(src, version, out_dir):
             for sense in entry.get("senses", ()):
                 if "no-gloss" in sense.get("tags", ()):
                     continue
-                if is_pointer(sense):
+                if is_pointer(sense) or spelling_target(sense):
                     target = pointer_target(sense)
-                    if target and target.lower() != word.lower():
+                    if (
+                        target
+                        and target.lower() != word.lower()
+                        and not is_abbreviation(word, sense)
+                    ):
                         stage.execute(
                             "INSERT INTO ptr VALUES (?, ?, ?)",
                             (word.lower(), target.lower(), pos),
                         )
                     continue
-                gloss = sense_text(sense)
+                gloss = sense_text(sense, pos)
                 if gloss:
                     senses.append([gloss, examples(sense), synonyms(sense, word)])
             if not senses:
@@ -295,7 +327,7 @@ def main(src, version, out_dir):
     origins = set()  # the current word's origins already stored
     rows = stage.execute(
         "SELECT key, lemma, pos, us, gb, etymology, senses FROM raw "
-        "ORDER BY key, pos, lemma, senses"
+        "ORDER BY key, pos, lemma, senses, etymology, us, gb"
     )
     for key, lemma, pos, us, gb, etymology, senses in rows:
         if key != last_key:
@@ -327,11 +359,19 @@ def main(src, version, out_dir):
 
     # Word forms point at the base word's entry of the same part of speech,
     # or at all its entries when it has none.
+    db.execute("CREATE INDEX entries_word ON entries(word_id)")
+    db.execute("ATTACH DATABASE ? AS stage", (stage_path,))
     db.executescript(
-        f"""
-        CREATE INDEX entries_word ON entries(word_id);
-        ATTACH DATABASE '{stage_path}' AS stage;
+        """
         CREATE TEMP TABLE ptrs AS SELECT DISTINCT form, target, pos FROM stage.ptr;
+        -- "USA": alternative form of "the United States of America", whose
+        -- entry is "United States of America".
+        INSERT INTO ptrs SELECT form, substr(target, 5), pos FROM ptrs
+          WHERE target LIKE 'the %'
+            AND NOT EXISTS (SELECT 1 FROM words WHERE key = ptrs.target);
+        """
+    )
+    link_forms = """
         INSERT OR IGNORE INTO forms
           SELECT p.form, e.id FROM ptrs p
           JOIN words w ON w.key = p.target
@@ -342,9 +382,21 @@ def main(src, version, out_dir):
           JOIN entries e ON e.word_id = w.id
           WHERE NOT EXISTS (
             SELECT 1 FROM entries e2 WHERE e2.word_id = w.id AND e2.pos = p.pos);
-        DETACH DATABASE stage;
+        """
+    db.executescript(link_forms)
+    # Forms of forms ("dry-cleans" -> "dry-clean", itself only a spelling of
+    # "dryclean"): one step further, to where the target's form leads.
+    db.executescript(
+        """
+        INSERT OR IGNORE INTO forms
+          SELECT p.form, f.entry_id FROM ptrs p
+          JOIN forms f ON f.form = p.target
+          WHERE NOT EXISTS (SELECT 1 FROM words WHERE key = p.target)
+            AND NOT EXISTS (SELECT 1 FROM forms f2 WHERE f2.form = p.form);
         """
     )
+    db.commit()
+    db.execute("DETACH DATABASE stage")
     forms = db.execute("SELECT count(*) FROM forms").fetchone()[0]
     meta = {
         "name": "Wiktionary (English)",

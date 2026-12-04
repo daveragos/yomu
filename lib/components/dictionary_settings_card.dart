@@ -128,6 +128,6 @@ class DictionarySettingsCard extends ConsumerWidget {
         ],
       ),
     );
-    if (confirm == true) await notifier.remove();
+    if (confirm == true) await notifier.remove(pack);
   }
 }

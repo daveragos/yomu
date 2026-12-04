@@ -62,9 +62,23 @@ void main() {
     expect(await wikt.isValid(), isTrue);
     expect((await wiktWords('the')).first, 'the');
     expect((await wiktWords('yeeted')), contains('yeet'));
-    // The common word before rare ones that share the form.
-    expect((await wiktWords('ran')).take(2), contains('run'));
-    expect(await wiktWords('went'), contains('go'));
+    // A form's own rare entry comes after the word it is a form of.
+    expect((await wiktWords('ran')).first, 'run');
+    expect((await wiktWords('went')).first, 'go');
+    expect((await wiktWords('were')).first, 'be');
+    expect((await wiktWords('women')).first, 'woman');
+    // A word with plenty of meanings of its own stays first.
+    expect((await wiktWords('better')).first, 'better');
+    // British spellings lead to the entry they spell.
+    expect(await wiktWords('colour'), ['color']);
+    expect(await wiktWords('organise'), contains('organize'));
+    // Acronyms don't make forms of ordinary words.
+    expect(await wiktWords('felt'), isNot(contains(contains('luminous'))));
+    // The origin shows through a form, and short ones after a tree.
+    final ran = (await wikt.lookUp('ran')).first;
+    expect(ran.etymologies, isNotEmpty);
+    final outrun = (await wikt.lookUp('outrun')).first;
+    expect(outrun.etymologies.single, 'From out- + run.');
     expect(await wiktWords('“Children,”'), contains('child'));
 
     final serendipity = (await wikt.lookUp('serendipity')).first;
