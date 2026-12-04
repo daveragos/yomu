@@ -1381,13 +1381,15 @@ class _EpubChapterPageState extends State<EpubChapterPage>
   }
 
   Future<void> _lookupDictionary(String word) async {
-    final lookupWord = word.trim().split(RegExp(r'\s+')).first;
-    
-    // Delegate to parent if provided, as it handles database recording and platform intents
+    // Delegate to parent if provided, as it handles database recording and
+    // platform intents. It gets the whole selection, so a short phrase
+    // ("ice cream") can be looked up as one.
     if (widget.onLookup != null) {
-      widget.onLookup!(lookupWord);
+      widget.onLookup!(word.trim());
       return;
     }
+
+    final lookupWord = word.trim().split(RegExp(r'\s+')).first;
 
     final encoded = Uri.encodeComponent(lookupWord);
     if (Platform.isAndroid) {

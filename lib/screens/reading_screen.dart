@@ -1,7 +1,5 @@
 import 'dart:io' as io;
 import 'dart:async';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
@@ -55,7 +53,8 @@ import '../components/desktop/adaptive_sheet.dart';
 import '../components/desktop/route_shortcuts.dart';
 import '../core/platform_caps.dart';
 import '../services/library_files.dart';
-import '../services/system_dictionary.dart';
+import '../services/dictionary/dictionary_database.dart' show trimLookupSelection;
+import 'reading/widgets/definition_sheet.dart';
 import '../core/breakpoints.dart';
 import './reading/widgets/reader_column.dart';
 import './reading/paging/epub_page_turner.dart';
@@ -3007,8 +3006,14 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   }
 
   Future<void> _lookupDictionary(String word) async {
-    final lookupWord = word.trim().split(RegExp(r'\s+')).first;
-    final encoded = Uri.encodeComponent(lookupWord);
+    // A short phrase ("ice cream") is looked up whole; a longer selection
+    // by its first word.
+    final words = word.trim().split(RegExp(r'\s+'));
+    final trimmed = trimLookupSelection(
+      words.length <= 4 ? word : words.first,
+    );
+    final lookupWord = trimmed.isEmpty ? words.first : trimmed;
+    if (lookupWord.isEmpty) return;
 
     final book = ref.read(currentlyReadingProvider);
     if (book != null) {
@@ -3016,36 +3021,17 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           .read(libraryProvider.notifier)
           .recordDictionaryLookup(lookupWord, book.id!);
     }
+    if (!mounted) return;
 
-    if (io.Platform.isAndroid) {
-      try {
-        final intent = AndroidIntent(
-          action: 'android.intent.action.PROCESS_TEXT',
-          type: 'text/plain',
-          arguments: {
-            'android.intent.extra.PROCESS_TEXT': lookupWord,
-            'android.intent.extra.PROCESS_TEXT_READONLY': true,
-          },
-        );
-        await intent.launch();
-        return;
-      } catch (e) {
-        debugPrint('Dictionary intent failed: $e');
-      }
-    }
-    if (io.Platform.isIOS && await SystemDictionary.show(lookupWord)) return;
-    if (io.Platform.isIOS || io.Platform.isMacOS) {
-      final dictUri = Uri.parse('x-dictionary:r:$encoded');
-      if (await canLaunchUrl(dictUri)) {
-        await launchUrl(dictUri);
-        return;
-      }
-    }
-    // No system dictionary to hand the word to (Linux, Windows, or the above
-    // failed): look it up on the web, as the EPUB page does.
-    await launchUrl(
-      Uri.parse('https://www.google.com/search?q=define+$encoded'),
-      mode: LaunchMode.externalApplication,
+    // Matches the reader's other sheets: its menu colour in dark mode.
+    final colors = context.yomu;
+    await lookUpWord(
+      context,
+      ref,
+      lookupWord,
+      background: colors.isDark
+          ? ref.read(readerSettingsProvider).menuBackgroundColor
+          : colors.surface,
     );
   }
 }
